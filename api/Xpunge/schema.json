@@ -10,6 +10,18 @@
           {
             "name": "selectedFolder",
             "$ref": "folders.MailFolder"
+          },
+          {
+            "name": "interactive",
+            "type": "boolean"
+          },
+          {
+            "name": "verbose",
+            "type": "boolean"
+          },
+          {
+            "name": "recursive",
+            "type": "boolean"
           }
         ]
       },
@@ -21,6 +33,14 @@
           {
             "name": "selectedFolder",
             "$ref": "folders.MailFolder"
+          },
+          {
+            "name": "interactive",
+            "type": "boolean"
+          },
+          {
+            "name": "verbose",
+            "type": "boolean"
           }
         ]
       },
@@ -32,6 +52,14 @@
           {
             "name": "selectedFolder",
             "$ref": "folders.MailFolder"
+          },
+          {
+            "name": "interactive",
+            "type": "boolean"
+          },
+          {
+            "name": "verbose",
+            "type": "boolean"
           }
         ]
       },

@@ -1,30 +1,21 @@
 {
   "manifest_version": 2,
-
   "browser_specific_settings": {
     "gecko": {
-      "id": "{786abda0-fd14-d247-bf69-38b2fc18491b}",
-      "strict_min_version": "128.2.0",
-      "strict_max_version": "131.*"
+      "id": "xpunge-esr@pavel-shvagirev.github.io",
+      "strict_min_version": "153.0"
     }
   },
-
-  "name": "Xpunge",
+  "name": "Xpunge ESR",
   "default_locale": "en-US",
-
   "description": "Empties the Trash and Junk folders, and compacts folders in multiple Thunderbird accounts.",
-
-  "version": "5.0.2",
-
-  "author": "Theodore Tegos, John Bieling",
-
-  "homepage_url": "http://www.theodoretegos.net/mozilla/tb/index.html",
-
+  "version": "0.1.9",
+  "author": "Pavel Shvagirev; based on Xpunge by Theodore Tegos and John Bieling",
+  "homepage_url": "https://github.com/pavel-shvagirev/xpunge-tb-esr",
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png"
   },
-
   "browser_action": {
     "default_title": "MultiXpunge",
     "default_icon": {
@@ -32,29 +23,25 @@
       "24": "icons/xpunge_multi_toolbar_large.png"
     }
   },
-
   "permissions": [
     "accountsRead",
     "alarms",
     "menus",
     "storage"
   ],
-
   "experiment_apis": {
     "Xpunge": {
       "schema": "api/Xpunge/schema.json",
       "parent": {
-        "scopes": ["addon_parent"],
-        "paths": [["Xpunge"]],
+        "scopes": [
+          "addon_parent"
+        ],
+        "paths": [
+          [
+            "Xpunge"
+          ]
+        ],
         "script": "api/Xpunge/implementation.js"
-      }
-    },
-    "LegacyPrefsMigrator": {
-      "schema": "api/LegacyPrefsMigrator/schema.json",
-      "parent": {
-        "scopes": ["addon_parent"],
-        "paths": [["LegacyPrefsMigrator"]],
-        "script": "api/LegacyPrefsMigrator/implementation.js"
       }
     }
   },

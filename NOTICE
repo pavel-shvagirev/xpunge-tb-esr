@@ -1,0 +1,35 @@
+Xpunge ESR is an independent fork of Xpunge 5.0.2, not an official update.
+Original project: https://github.com/theodore-tegos/xpunge-tb
+Base: 6d91937fbbfbbf2358e19c909f5ffd936ecbbb04
+Original authors and contributors: see license.txt (preserved as supplied).
+
+Fork modifications: Copyright 2026 Pavel Shvagirev, Mozilla Public License 2.0.
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://www.mozilla.org/MPL/2.0/.
+Source and corresponding releases: https://github.com/pavel-shvagirev/xpunge-tb-esr
+The XPI ships the editable, unminified extension sources.
+
+modules/folderPicker.mjs and modules/i18n.mjs derive from Thunderbird's
+addon-developer-support (now https://github.com/thunderbird/webext-support,
+MPL 2.0). The latter includes material from webextensions-lib-l10n:
+
+The MIT License, Copyright (c) 2016-2019 YUKI "Piro" Hiroshi
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+git diff --cached --check
+git diff --quiet || { printf '%s\n' 'Resolve unstaged tracked edits before checking the index.' >&2; exit 1; }
+python3 -B tools/guard.py
+gitleaks git --pre-commit --staged --redact --no-banner
+exec make check

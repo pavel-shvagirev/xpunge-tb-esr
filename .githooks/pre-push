@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+if [ "${XPUNGE_OWNER_PUSH:-}" != yes ]; then
+    printf '%s\n' 'Push denied. Owner only; see CONTRIBUTING.md.' >&2
+    exit 1
+fi
+while read -r local_ref local_sha remote_ref remote_sha; do
+    if [ -z "$local_ref" ] || [ -z "$remote_ref" ] || [ -z "$local_sha" ]; then exit 1; fi
+    case "$local_sha" in *[!0]*) ;; *) exit 1 ;; esac
+    case "$remote_sha" in
+        *[!0]*) git merge-base --is-ancestor "$remote_sha" "$local_sha" || exit 1 ;;
+    esac
+done
+exec make check

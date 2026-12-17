@@ -1,0 +1,99 @@
+name: Build XPI
+on:
+  pull_request:
+  release:
+    types: [published]
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check release tag against the checked-out manifest
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          test "$GITHUB_REF" = "refs/tags/$TAG"
+          test "$TAG" = "v$(jq -er .version manifest.json)"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Install checks in the disposable runner
+        run: |
+          npm install --prefix "$RUNNER_TEMP/checks" --ignore-scripts --no-audit --no-fund \
+            node-linux-x64@24.14.0 @deno/linux-x64-glibc@2.9.9 markdownlint-cli2@0.24.2
+          python3 -m venv "$RUNNER_TEMP/py"
+          "$RUNNER_TEMP/py/bin/pip" install ruff==0.17.7
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
+            -o "$RUNNER_TEMP/gitleaks.tar.gz"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP/py/bin" gitleaks
+          {
+            echo "$RUNNER_TEMP/py/bin"
+            echo "$RUNNER_TEMP/checks/node_modules/.bin"
+            echo "$RUNNER_TEMP/checks/node_modules/@deno/linux-x64-glibc"
+            echo "$RUNNER_TEMP/checks/node_modules/node-linux-x64/bin"
+          } >> "$GITHUB_PATH"
+      - name: Check and build twice
+        run: |
+          make verify
+          make security
+          cp dist/*.sha256 "$RUNNER_TEMP/first.sha256"
+          python3 -B tools/build.py --build
+          cmp "$RUNNER_TEMP/first.sha256" dist/*.sha256
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: github.event_name != 'pull_request'
+        with:
+          name: xpunge-esr-${{ github.sha }}
+          path: |
+            dist/*.xpi
+            dist/*.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+  attach:
+    if: github.event_name == 'release' && github.repository == 'pavel-shvagirev/xpunge-tb-esr'
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency: release-${{ github.event.release.id }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: xpunge-esr-${{ github.sha }}
+          path: dist
+      - name: Attach verified files to the existing release only
+        working-directory: dist
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+          RELEASE_ID: ${{ github.event.release.id }}
+        run: |
+          set -euo pipefail
+          [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          xpi="xpunge-esr-${TAG#v}.xpi"
+          test "$(sha256sum "$xpi")" = "$(cat "$xpi.sha256")"
+          test "$(gh api "repos/$GH_REPO/commits/refs/tags/$TAG" --jq .sha)" = "$GITHUB_SHA"
+          endpoint="repos/$GH_REPO/releases/$RELEASE_ID"
+          release=$(gh api "$endpoint")
+          jq -e --arg tag "$TAG" '.tag_name == $tag and .draft == false' <<< "$release"
+          for file in "$xpi" "$xpi.sha256"; do
+            digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+            if ! jq -e --arg name "$file" 'any(.assets[]; .name == $name)' <<< "$release"; then
+              gh release upload "$TAG" "$file"
+            fi
+            gh api "$endpoint" | jq -e --arg name "$file" --arg digest "$digest" \
+              'any(.assets[]; .name == $name and .state == "uploaded" and .digest == $digest)'
+          done

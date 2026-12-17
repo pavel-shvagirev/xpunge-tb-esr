@@ -11,15 +11,15 @@
 </head>
 
 <body>
-  <div id="tabpanel">
-    <ul role="tablist" id="tabList">
-      <li id="singleTab" role="tab" aria-controls="singlePanel" aria-selected="true">__MSG_xpunge.options.tab.single__</li>
-      <li id="multiTab" role="tab" aria-controls="multiPanel" aria-selected="false">__MSG_xpunge.options.tab.multi__</li>
-      <li id="timerTab" role="tab" aria-controls="timerPanel" aria-selected="false">__MSG_xpunge.options.tab.timer__</li>
-      <li id="settingsTab" role="tab" aria-controls="settingsPanel" aria-selected="false">__MSG_xpunge.options.tab.settings__</li>
-    </ul>
+  <aside class="warning">__MSG_esr_warning__</aside>
+  <main>
+    <div role="tablist" id="tabList" aria-label="Xpunge ESR">
+      <button id="singleTab" role="tab" aria-controls="singlePanel" aria-selected="true" tabindex="0">__MSG_xpunge.options.tab.single__</button>
+      <button id="multiTab" role="tab" aria-controls="multiPanel" aria-selected="false" tabindex="-1">__MSG_xpunge.options.tab.multi__</button>
+      <button id="timerTab" role="tab" aria-controls="timerPanel" aria-selected="false" tabindex="-1">__MSG_xpunge.options.tab.timer__</button>
+      <button id="settingsTab" role="tab" aria-controls="settingsPanel" aria-selected="false" tabindex="-1">__MSG_xpunge.options.tab.settings__</button>
+    </div>
     <div id="tabcontent">
-
       <div id="singlePanel" role="tabpanel" aria-labelledby="singleTab" aria-hidden="false">
 
         <div class="vbox">
@@ -41,256 +41,88 @@
         </div>
       </div>
 
-
       <div id="multiPanel" role="tabpanel" aria-labelledby="multiTab" aria-hidden="true">
-        <div class="vbox">
-          <fieldset  style="margin-bottom: 2em">
-            <legend>__MSG_xpunge.options.multi.label.emptied.accounts__</legend>
-    
-            <div class="hbox">
-              <div class="vbox" style="flex:1">
-                <table
-                  id="xpunge_multi_tree"
-                  class="tree_table"
-                  data-preference="multi_junk_trash_tree">
-                  <tr class="tree_header">
-                    <td>
-                      __MSG_xpunge.options.multi.emptied.col.account__
-                    </td>
-                    <td class="tree_checkbox">
-                      __MSG_xpunge.options.multi.emptied.col.trash__
-                    </td>
-                    <td class="tree_checkbox">
-                      __MSG_xpunge.options.multi.emptied.col.junk__
-                    </td>
-                  </tr>
-                </table>
-              </div>
-
-              <div class="vbox center" style="margin: 1em; width: 110px">
-                <button id="xpunge_multi_trash_add_all">
-                  __MSG_xpunge.options.multi.button.trash.addall__
-                </button>
-
-                <button id="xpunge_multi_trash_remove_all">
-                  __MSG_xpunge.options.multi.button.trash.removeall__
-                </button>
-
-                <button id="xpunge_multi_junk_add_all">
-                  __MSG_xpunge.options.multi.button.junk.addall__
-                </button>
-
-                <button id="xpunge_multi_junk_remove_all">
-                  __MSG_xpunge.options.multi.button.junk.removeall__
-                </button>
-              </div>
-            </div>
-          </fieldset>
-          
-          <fieldset>
-            <legend>__MSG_xpunge.options.multi.label.compact.accounts__</legend>
-            
-            <div style="margin-top: 1ex; margin-bottom: 1ex;">
-              <label control="xpunge_multi_compact_picker">
-                __MSG_xpunge.options.multi.label.compact.picker__
-              </label>
-            </div>
-
-            <div class="hbox">
-              <div class="vbox" style="flex:1;">
-                <mail-folder-picker 
-                  id="xpunge_multi_mail_folder_picker"
-                  aria-placeholder="Select a folder ..."/>
-              </div>
-
-              <div class="vbox center" style="margin: 0 1em; width: 110px">
-                <button id="xpunge_multi_compact_add"
-                        disabled="true">
-                  __MSG_xpunge.options.multi.button.compact.add__
-                </button>
-              </div>
-            </div>
-
-            <div class="hbox" style="margin-top:1ex">
-              <div class="vbox" style="flex:1">
-                <select id="xpunge_multi_compact_accounts"
-                        style="height:240px;"
-                        multiple="multiple"
-                        data-preference="multi_compact_folders"
-                        size="5">
-                </select>
-              </div>
-
-              <div class="vbox center" style="margin: 1em; width: 110px">
-                <button id="xpunge_multi_compact_remove"
-                        disabled="true">
-                  __MSG_xpunge.options.multi.button.compact.remove__
-                </button>
-
-                <button id="xpunge_multi_compact_add_all">
-                  __MSG_xpunge.options.multi.button.compact.addall__
-                </button>
-
-                <button id="xpunge_multi_compact_remove_all"
-                        disabled="true">
-                  __MSG_xpunge.options.multi.button.compact.removeall__
-                </button>
-              </div>
-            </div>
-          </fieldset>
-
-        </div>
+        <section>
+          <h2 id="multiEmpty">__MSG_esr_folders__</h2>
+          <table id="xpunge_multi_tree" aria-labelledby="multiEmpty" data-preference="multi_junk_trash_tree">
+            <thead><tr>
+              <th scope="col">__MSG_xpunge.options.multi.emptied.col.account__</th>
+              <th scope="col">__MSG_xpunge.options.multi.emptied.col.trash__</th>
+              <th scope="col">__MSG_xpunge.options.multi.emptied.col.junk__</th>
+            </tr></thead>
+            <tbody></tbody>
+          </table>
+          <div class="bulk">
+            <button id="xpunge_multi_trash_add_all">__MSG_esr_trashOn__</button>
+            <button id="xpunge_multi_trash_remove_all">__MSG_esr_trashOff__</button>
+            <button id="xpunge_multi_junk_add_all">__MSG_esr_junkOn__</button>
+            <button id="xpunge_multi_junk_remove_all">__MSG_esr_junkOff__</button>
+          </div>
+        </section>
+        <section>
+          <h2 id="multiCompact">__MSG_esr_compact__</h2>
+          <div class="picker">
+            <mail-folder-picker id="xpunge_multi_mail_folder_picker"></mail-folder-picker>
+            <button id="xpunge_multi_compact_add" disabled>__MSG_esr_add__</button>
+          </div>
+          <select id="xpunge_multi_compact_accounts" multiple="multiple" size="5"
+                  aria-labelledby="multiCompact" data-preference="multi_compact_folders"></select>
+          <div class="actions">
+            <button id="xpunge_multi_compact_add_all">__MSG_esr_addall__</button>
+            <button id="xpunge_multi_compact_remove" disabled>__MSG_esr_remove__</button>
+            <button id="xpunge_multi_compact_remove_all" disabled>__MSG_esr_removeall__</button>
+          </div>
+        </section>
       </div>
 
       <div id="timerPanel" role="tabpanel" aria-labelledby="timerTab" aria-hidden="true">
-        <div class="vbox">
-          <div class="vbox" style="margin-bottom: 2em">
-            
-            <div class="hbox">
-              <label>
-                <input
-                  style="margin:1ex"
-                  type="checkbox"
-                  data-preference="timer_interval_enabled" />
-                __MSG_xpunge.options.timer.checkbox.auto__
-              </label>
-            </div>
-            <div class="hbox" style="padding-left:2em">
-              <label>
-                <input 
-                  style="margin:1ex"
-                  type="text"
-                  size="5" cols="5" maxlength="5"
-                  tooltiptext="__MSG_xpunge.options.timer.auto.tooltip.startup__"
-                  data-preference="timer_interval_startup"/>
-                __MSG_xpunge.options.timer.auto.label.startup.suffix__
-              </label>
-            </div>
-            <div class="hbox" style="padding-left:2em">
-              <label>
-                <input
-                  style="margin:1ex"
-                  type="text"
-                  size="5" cols="5" maxlength="5"
-                  tooltiptext="__MSG_xpunge.options.timer.auto.tooltip.loop__"
-                  data-preference="timer_interval_loop"/>
-                __MSG_xpunge.options.timer.auto.label.loop.suffix__
-              </label>
-            </div>
-  
-            <div class="hbox">
-              <label>
-                <input
-                  style="margin:1ex"
-                  type="checkbox"
-                  data-preference="timer_absolute_enabled" />
-                __MSG_xpunge.options.timer.checkbox.auto.absolute__
-              </label>
-              <input
-                style="margin:1ex"
-                type="time"
-                data-preference="timer_absolute" />
-            </div>
+        <div class="schedule">
+          <label><input type="checkbox" data-preference="timer_interval_enabled">__MSG_esr_interval__</label>
+          <div class="durations">
+            <label>__MSG_esr_delay__<input type="text" inputmode="numeric" maxlength="5" data-preference="timer_interval_startup"></label>
+            <label>__MSG_esr_repeat__<input type="text" inputmode="numeric" maxlength="5" data-preference="timer_interval_loop"></label>
           </div>
-          
-          <fieldset style="margin-bottom: 2em">
-            <legend>__MSG_xpunge.options.timer.label.emptied.accounts__</legend>
-        
-            <div class="hbox">
-              <div class="vbox" style="flex:1">
-                <table
-                  id="xpunge_timer_tree"
-                  class="tree_table"
-                  data-preference="timer_junk_trash_tree">
-                  <tr class="tree_header">
-                    <td>
-                      __MSG_xpunge.options.timer.emptied.col.account__
-                    </td>
-                    <td class="tree_checkbox">
-                      __MSG_xpunge.options.timer.emptied.col.trash__
-                    </td>
-                    <td class="tree_checkbox">
-                      __MSG_xpunge.options.timer.emptied.col.junk__
-                    </td>
-                  </tr>
-                </table>
-              </div>
-        
-              <div class="vbox center" style="margin: 1em; width: 110px">
-                <button id="xpunge_timer_trash_add_all">
-                  __MSG_xpunge.options.timer.button.trash.addall__
-                </button>
-        
-                <button id="xpunge_timer_trash_remove_all">
-                  __MSG_xpunge.options.timer.button.trash.removeall__
-                </button>
-        
-                <button id="xpunge_timer_junk_add_all">
-                  __MSG_xpunge.options.timer.button.junk.addall__
-                </button>
-        
-                <button id="xpunge_timer_junk_remove_all">
-                  __MSG_xpunge.options.timer.button.junk.removeall__
-                </button>
-              </div>
-            </div>
-          </fieldset>
-          
-          <fieldset>
-            <legend>__MSG_xpunge.options.timer.label.compact.accounts__</legend>
-            
-            <div style="margin-top: 1ex; margin-bottom: 1ex;">
-              <label control="xpunge_timer_compact_picker">
-                __MSG_xpunge.options.timer.label.compact.picker__
-              </label>
-            </div>
-        
-            <div class="hbox">
-              <div class="vbox" style="flex:1;">
-                <mail-folder-picker 
-                  id="xpunge_timer_mail_folder_picker"
-                  aria-placeholder="Select a folder ..."/>
-              </div>
-        
-              <div class="vbox center" style="margin: 0 1em; width: 110px">
-                <button id="xpunge_timer_compact_add"
-                        disabled="true">
-                  __MSG_xpunge.options.timer.button.compact.add__
-                </button>
-              </div>
-            </div>
-        
-            <div class="hbox" style="margin-top:1ex">
-              <div class="vbox" style="flex:1">
-                <select id="xpunge_timer_compact_accounts"
-                        style="height:240px;"
-                        timerple="timerple"
-                        data-preference="timer_compact_folders"
-                        size="5">
-                </select>
-              </div>
-        
-              <div class="vbox center" style="margin: 1em; width: 110px">
-                <button id="xpunge_timer_compact_remove"
-                        disabled="true">
-                  __MSG_xpunge.options.timer.button.compact.remove__
-                </button>
-        
-                <button id="xpunge_timer_compact_add_all">
-                  __MSG_xpunge.options.timer.button.compact.addall__
-                </button>
-        
-                <button id="xpunge_timer_compact_remove_all"
-                        disabled="true">
-                  __MSG_xpunge.options.timer.button.compact.removeall__
-                </button>
-              </div>
-            </div>
-          </fieldset>
+          <small>__MSG_esr_zero__</small>
+          <div class="daily">
+            <label><input type="checkbox" data-preference="timer_absolute_enabled">__MSG_esr_daily__</label>
+            <input type="time" aria-label="__MSG_esr_daily__" data-preference="timer_absolute">
+          </div>
         </div>
+        <section>
+          <h2 id="timerEmpty">__MSG_esr_folders__</h2>
+          <table id="xpunge_timer_tree" aria-labelledby="timerEmpty" data-preference="timer_junk_trash_tree">
+            <thead><tr>
+              <th scope="col">__MSG_xpunge.options.timer.emptied.col.account__</th>
+              <th scope="col">__MSG_xpunge.options.timer.emptied.col.trash__</th>
+              <th scope="col">__MSG_xpunge.options.timer.emptied.col.junk__</th>
+            </tr></thead>
+            <tbody></tbody>
+          </table>
+          <div class="bulk">
+            <button id="xpunge_timer_trash_add_all">__MSG_esr_trashOn__</button>
+            <button id="xpunge_timer_trash_remove_all">__MSG_esr_trashOff__</button>
+            <button id="xpunge_timer_junk_add_all">__MSG_esr_junkOn__</button>
+            <button id="xpunge_timer_junk_remove_all">__MSG_esr_junkOff__</button>
+          </div>
+        </section>
+        <section>
+          <h2 id="timerCompact">__MSG_esr_compact__</h2>
+          <div class="picker">
+            <mail-folder-picker id="xpunge_timer_mail_folder_picker"></mail-folder-picker>
+            <button id="xpunge_timer_compact_add" disabled>__MSG_esr_add__</button>
+          </div>
+          <select id="xpunge_timer_compact_accounts" multiple="multiple" size="5"
+                  aria-labelledby="timerCompact" data-preference="timer_compact_folders"></select>
+          <div class="actions">
+            <button id="xpunge_timer_compact_add_all">__MSG_esr_addall__</button>
+            <button id="xpunge_timer_compact_remove" disabled>__MSG_esr_remove__</button>
+            <button id="xpunge_timer_compact_remove_all" disabled>__MSG_esr_removeall__</button>
+          </div>
+        </section>
       </div>
 
       <div id="settingsPanel" role="tabpanel" aria-labelledby="settingsTab" aria-hidden="true">
+        <small>__MSG_esr_consent__</small>
         <fieldset>
           <legend>__MSG_xpunge.options.settings.single.caption__</legend>
           <label>
@@ -305,11 +137,39 @@
             __MSG_xpunge.options.settings.multi.checkbox.confirm__
           </label>
         </fieldset>
+        <fieldset>
+          <legend>__MSG_esr_trashScope__</legend>
+          <label>
+            <input type="checkbox" data-preference="recursive_trash" />
+            __MSG_esr_recursiveTrash__
+          </label>
+          <small>__MSG_esr_trashScopeHint__</small>
+        </fieldset>
+        <fieldset>
+          <legend>__MSG_esr_diagnostics__</legend>
+          <label>
+            <input type="checkbox" data-preference="show_badge" />
+            __MSG_esr_showBadge__
+          </label>
+          <label>
+            <input type="checkbox" data-preference="verbose_logging" />
+            __MSG_esr_verboseLogging__
+          </label>
+        </fieldset>
       </div>
 
-
     </div>
-  </div>
+  </main>
+  <details>
+    <summary>__MSG_esr_report__</summary>
+    <div id="lastRun" role="status" tabindex="0">__MSG_esr_noRun__</div>
+    <div class="actions">
+      <button type="button" id="saveReport" disabled>__MSG_esr_saveReport__</button>
+      <button type="button" id="export">__MSG_esr_export__</button>
+      <button type="button" id="chooseImport">__MSG_esr_import__</button>
+      <input id="import" type="file" accept="application/json" hidden>
+    </div>
+    <div id="importError" role="alert"></div>
+  </details>
 </body>
-
 </html>

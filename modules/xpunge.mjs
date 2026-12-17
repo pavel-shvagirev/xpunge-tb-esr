@@ -1,150 +1,118 @@
-import { getAllPreferences } from "./preferences.mjs"
+import { getPreference, loadPlan, scheduleSettings, timerSnapshot } from './preferences.mjs';
 
-export async function xpungeAccount(folder) {
-    if (!folder.isRoot) {
-        return;
+let running = false;
+// Runs are serialized. Keep one logging policy through all callbacks of a run.
+let verbose = true;
+
+async function exclusive(prefix, task) {
+    if (running) {
+        if (verbose) console.info(`Xpunge ESR: ${prefix} busy`);
+        return 'busy';
     }
+    running = true;
+    try {
+        const stored = await browser.storage.local.get(null);
+        verbose = await getPreference('verbose_logging', stored);
+        if (prefix === 'timer') return await task(stored);
+        const plan = await loadPlan(prefix, stored);
+        if (plan.missing.length) return await report(plan.missing);
+        return await task(plan, stored);
+    } catch {
+        await report([{ operation: 'run', status: 'failed' }]);
+        return 'failed';
+    } finally {
+        running = false;
+    }
+}
 
-    const preferences = await getAllPreferences();
+function complete(item) {
+    return item.status === 'success' || item.status === 'notApplicable';
+}
+
+export async function refreshBadge() {
+    const stored = await browser.storage.local.get(['preferences_show_badge', 'lastRun']);
+    const enabled = await getPreference('show_badge', stored);
+    const incomplete = stored.lastRun?.results.some(item => !complete(item));
+    await browser.browserAction.setBadgeText({ text: enabled && incomplete ? '!' : '' });
+}
+
+async function report(results) {
+    const incomplete = results.filter(item => !complete(item));
+    await browser.storage.local.set({ lastRun: { at: Date.now(), results } });
+    await refreshBadge();
+    if (!verbose) return;
+    if (incomplete.length) console.warn(`Xpunge ESR: incomplete run ${JSON.stringify(incomplete)}`);
+    else console.info(`Xpunge ESR: run complete ${JSON.stringify(results)}`);
+}
+
+async function run(junk, trash, compact, interactive, recursive, snapshot) {
+    const plan = { interactive, junk: junk.length, trash: trash.length, compact: compact.length };
+    if (verbose) console.info(`Xpunge ESR: plan ${JSON.stringify(plan)}`);
+    const results = [];
+    const failed = new Set();
+    const whole = new Set(compact.filter(f => f.isRoot).map(f => f.accountId));
+    for (const [operation, folders] of [['emptyJunk', junk], ['emptyTrash', trash], ['compact', compact]]) {
+        for (const folder of folders) {
+            const { accountId } = folder;
+            if (operation === 'compact' && !folder.isRoot && whole.has(accountId)) {
+                if (verbose) console.info(`Xpunge ESR: covered by compactAll ${JSON.stringify({ accountId, path: folder.path })}`);
+                continue;
+            }
+            if (!interactive && timerSnapshot(await browser.storage.local.get(null)) !== snapshot) {
+                results.push({ operation, accountId, status: 'cancelled' });
+                return report(results);
+            }
+            let result = failed.has(accountId) ? { status: 'skipped', reason: 'previous' }
+                : operation === 'emptyTrash' ? await browser.Xpunge.emptyTrash(folder, interactive, verbose, recursive)
+                : await browser.Xpunge[operation](folder, interactive, verbose);
+            // The account resolved; only its optional Junk role is absent.
+            // Do not broaden existing unattended cleanup plans.
+            if (interactive && operation === 'emptyJunk' && result.status === 'skipped' && result.reason === 'missing') {
+                result = { ...result, status: 'notApplicable' };
+            }
+            results.push({ operation, accountId, ...result });
+            if (result.status === 'timeout') return report(results);
+            if (!complete(result)) failed.add(accountId);
+        }
+    }
+    await report(results);
+}
+
+export function xpungeAccount(folder) {
+    if (!folder?.isRoot) return;
+    return exclusive('single', preferences => single(preferences, folder));
+}
+
+async function single(preferences, folder) {
     if (preferences.confirm_single_action) {
         const account = await browser.accounts.get(folder.accountId);
+        if (!account) throw new Error('Cannot confirm target');
         const dialogTitle = browser.i18n.getMessage("xpunge_single_str_confirm_dialog_title");
         const dialogMsg = browser.i18n.getMessage(
             "xpunge_single_str_confirm_msg_body",
             [
-                account != null ? account.name : `${folder.accountId} - UNKNOWN`,
+                account.name,
                 getYesOrNo(preferences.empty_trash),
                 getYesOrNo(preferences.empty_junk),
                 getYesOrNo(preferences.compact_folders),
             ]
         );
         if (!await browser.Xpunge.confirm(dialogTitle, dialogMsg)) {
+            if (verbose) console.info('Xpunge ESR: single cancelled before execution');
             return;
         }
     }
-    // Some of the xpunge action (empty trash and junk) probably do not need to
-    // be Experiments.
-    if (preferences.empty_junk) { await browser.Xpunge.emptyJunk(folder); }
-    if (preferences.empty_trash) { await browser.Xpunge.emptyTrash(folder); }
-    if (preferences.compact_folders) { await browser.Xpunge.compact(folder); }
+    await run(preferences.empty_junk ? [folder] : [], preferences.empty_trash ? [folder] : [],
+        preferences.compact_folders ? [folder] : [], true, preferences.recursive_trash);
 }
 
-// -----------------------------------------------------------------------------
-
-export async function handleXpungeTimer() {
-    const preferences = await getAllPreferences();
-    if (preferences.timer_absolute_enabled) {
-        // Do not run both timers, if the first one caused an execution already.
-        if (await handleAbsoluteTimer(preferences)) {
-            return;
-        }
-    }
-
-    if (preferences.timer_interval_enabled) {
-        await handleIntervalTimer(preferences);
-    }
+export function xpungeMultiple() {
+    return exclusive('multi', multiple);
 }
 
-async function handleAbsoluteTimer(preferences) {
-    const stamp = new Date();
-
-    const timeComponents = preferences.timer_absolute.split(":");
-    const timer_absolute_hours = timeComponents[0];
-    const timer_absolute_minutes = timeComponents[1];
-
-    let hours = 0;
-    if (timer_absolute_hours.indexOf("0") === 0) {
-        let stripped_hours_pref_value = timer_absolute_hours.substring(1);
-        hours = parseInt(stripped_hours_pref_value, 10);
-    } else {
-        hours = parseInt(timer_absolute_hours, 10);
-    }
-
-    let minutes = 0;
-    if (timer_absolute_minutes.indexOf("0") === 0) {
-        let stripped_minutes_pref_value = timer_absolute_minutes.substring(1);
-        minutes = parseInt(stripped_minutes_pref_value, 10);
-    } else {
-        minutes = parseInt(timer_absolute_minutes, 10);
-    }
-
-    if ((hours == stamp.getHours()) && (minutes == stamp.getMinutes())) {
-        console.info("XPUNGE: Executing absolute timer expunction");
-        doTimer();
-        return true;
-    }
-
-    return false;
-}
-
-async function handleIntervalTimer(preferences) {
-    const now = Date.now()
-
-    let {
-        lastTimerRun,
-        startup
-    } = await browser.storage.local.get({
-        lastTimerRun: 0,
-        startup: 0
-    })
-
-    if (
-        !checkLoopInterval(preferences.timer_interval_startup) ||
-        !checkLoopInterval(preferences.timer_interval_loop)
-    ) {
-        return;
-    }
-    const intervalTimer_startup = parseInt(preferences.timer_interval_startup, 10) * 60000;
-    const intervalTimer_loop = parseInt(preferences.timer_interval_loop, 10) * 60000;
-
-    // Handle startup expunge.
-    if (startup == 0) {
-        // Invalid data, set startup to now and exit.
-        await browser.storage.local.set({ startup: now });
-        return false;
-    }
-    if (intervalTimer_startup > 0 && now - startup < intervalTimer_startup) {
-        // Startup delay has not been reached, exit.
-        return false;
-    }
-    if (intervalTimer_startup > 0 && lastTimerRun == 0) {
-        // Startup delay has passed, but timer did not run yet: Execute!
-        console.info("XPUNGE: Executing startup timer expunction");
-        doTimer();
-        return true;
-    }
-
-    // Handle interval expunge.
-    if (intervalTimer_loop > 0 && now - lastTimerRun > intervalTimer_loop) {
-        console.info("XPUNGE: Executing interval timer expunction");
-        doTimer();
-        return true;
-    }
-    return false;
-}
-
-async function doTimer() {
-    const now = Date.now()
-    await browser.storage.local.set({ lastTimerRun: now });
-
-    const preferences = await getAllPreferences();
-    const junk_folders = preferences.timer_junk_accounts;
-    const trash_folders = preferences.timer_trash_accounts;
-    const compact_folders = preferences.timer_compact_folders;
-
-    await emptyMultipleJunkFolders(junk_folders);
-    await emptyMultipleTrashFolders(trash_folders);
-    await compactMultipleFolders(compact_folders);
-}
-
-// -----------------------------------------------------------------------------
-
-export async function xpungeMultiple() {
-    const preferences = await getAllPreferences();
-    const junk_folders = await preferences.multi_junk_accounts;
-    const trash_folders = await preferences.multi_trash_accounts;
-    const compact_folders = await preferences.multi_compact_folders;
-
+async function multiple(preferences) {
+    const { multi_junk_accounts: junk_folders, multi_trash_accounts: trash_folders,
+        multi_compact_folders: compact_folders } = preferences;
     if (preferences.confirm_multi_action) {
         const dialogTitle = browser.i18n.getMessage("xpunge_multi_str_confirm_dialog_title");
         const dialogMsg = browser.i18n.getMessage(
@@ -156,48 +124,53 @@ export async function xpungeMultiple() {
             ]
         );
         if (!await browser.Xpunge.confirm(dialogTitle, dialogMsg)) {
+            if (verbose) console.info('Xpunge ESR: multi cancelled before execution');
             return;
         }
     }
 
-    await emptyMultipleJunkFolders(junk_folders);
-    await emptyMultipleTrashFolders(trash_folders);
-    await compactMultipleFolders(compact_folders);
+    await run(junk_folders, trash_folders, compact_folders, true, preferences.recursive_trash);
 }
 
-// -----------------------------------------------------------------------------
-
-async function emptyMultipleJunkFolders(folders) {
-    for (const folder of folders) {
-        await browser.Xpunge.emptyJunk(folder);
+function deadlines(prefs, now, startup, lastInterval, lastDaily) {
+    const date = new Date(now);
+    const clock = [date.getHours(), date.getMinutes()].map(n => String(n).padStart(2, '0')).join(':');
+    const day = `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
+    const slot = `${day}T${clock}`;
+    const updates = {};
+    if (prefs.timer_absolute_enabled && prefs.timer_absolute === clock && lastDaily !== slot) {
+        updates.lastDailySlot = slot;
     }
+    const { timer_interval_startup: delay, timer_interval_loop: loop } = prefs;
+    if (prefs.timer_interval_enabled && [delay, loop].every(value => /^\d+$/.test(value))) {
+        const minutes = !lastInterval && Number(delay) ? Number(delay) : Number(loop);
+        if (minutes > 0 && now - (lastInterval || startup) >= minutes * 60000) {
+            updates.lastIntervalRun = now;
+        }
+    }
+    return updates;
 }
 
-async function emptyMultipleTrashFolders(folders) {
-    for (const folder of folders) {
-        await browser.Xpunge.emptyTrash(folder);
-    }
+export function due(prefs, now, startup, lastInterval, lastDaily) {
+    return Object.keys(deadlines(prefs, now, startup, lastInterval, lastDaily)).length > 0;
 }
 
-async function compactMultipleFolders(folders) {
-    for (const folder of folders) {
-        await browser.Xpunge.compact(folder);
-    }
-}
-
-// -----------------------------------------------------------------------------
-
-function checkLoopInterval(interval_str) {
-    if (interval_str.length <= 0) {
-        console.info("XPUNGE: Empty loop timer interval preference");
-        return false;
-    }
-
-    if (interval_str.search(/[^0-9]/) != -1) {
-        console.info("WARNING: Invalid loop timer interval preference:", interval_str);
-        return false;
-    }
-    return true;
+export function handleXpungeTimer() {
+    return exclusive('timer', async stored => {
+        const now = Date.now();
+        const updates = deadlines(scheduleSettings(stored), now, stored.startup ?? now,
+            stored.lastIntervalRun, stored.lastDailySlot);
+        if (!Object.keys(updates).length) return;
+        const snapshot = timerSnapshot(stored);
+        const prefs = await loadPlan('timer', stored);
+        if (timerSnapshot(await browser.storage.local.get(null)) !== snapshot) {
+            return report([{ operation: 'timer', status: 'cancelled' }]);
+        }
+        await browser.storage.local.set(updates);
+        if (prefs.missing.length) return report(prefs.missing);
+        await run(prefs.timer_junk_accounts, prefs.timer_trash_accounts, prefs.timer_compact_folders,
+            false, prefs.recursive_trash, snapshot);
+    });
 }
 
 function getYesOrNo(value) {
@@ -208,10 +181,10 @@ async function prettyPrintFolderList(folders, isForCompacting = false) {
     if (folders.length == 0) {
         return ""
     }
-    let list = [];
-    for (let folder of folders) {
+    const list = [];
+    for (const folder of folders) {
         try {
-            let account = await browser.accounts.get(folder.accountId);
+            const account = await browser.accounts.get(folder.accountId);
             if (folder.isRoot) {
                 if (isForCompacting) {
                     list.push(` - ${account.name} ${browser.i18n.getMessage("xpunge_multi_str_compact_whole")}`)
@@ -221,9 +194,8 @@ async function prettyPrintFolderList(folders, isForCompacting = false) {
             } else {
                 list.push(` - ${folder.name} @ ${account.name}`)
             }
-        } catch (e) {
-            let entry = folder.accountId + (isForCompacting ? " - for compacting" : "");
-            console.warn(`XPUNGE: An error occurred while pretty printing account/folder (${entry}) while confirming MultiXpunge: ${e.message}`);
+        } catch {
+            throw new Error('Cannot confirm target');
         }
     }
     return `\n${list.join("\n")}`;

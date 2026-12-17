@@ -1,3 +1,12 @@
 .settings/
 .project
 .idea/
+/dist/
+*.xpi
+node_modules/
+.DS_Store
+.env*
+__pycache__/
+.ruff_cache/
+/.deno/
+/docs/

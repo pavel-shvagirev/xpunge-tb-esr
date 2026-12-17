@@ -1,6 +1,5 @@
-
 import { i18n } from "../modules/i18n.mjs";
-import { getPreference, setPreference } from "../modules/preferences.mjs";
+import { getPreference, setPreference, exportSettings, importSettings } from "../modules/preferences.mjs";
 import { registerMailFolderPicker } from "../modules/folderPicker.mjs";
 
 function $(selector) {
@@ -13,7 +12,7 @@ function $$(selector) {
 
 function addOption(prefix, info) {
     const accountsList = $(`#xpunge_${prefix}_compact_accounts`);
-    if (accountsList.querySelector(`[value='${info.folderId}']`)) {
+    if ([...accountsList.options].some(option => option.value === info.folderId)) {
         return;
     }
     const option = document.createElement("option");
@@ -33,20 +32,23 @@ function updateCompactButtons(prefix) {
     $(`#xpunge_${prefix}_compact_remove_all`).disabled = accountsList.length == 0;
 }
 
-function tabListClickHandler(elem) {
-    let target = elem.target;
-    if (target.parentNode.id != 'tabList') return false;
-
-    let selectedTab = document.querySelector('[aria-selected="true"]');
-    selectedTab.setAttribute('aria-selected', false);
-    target.setAttribute('aria-selected', true);
-
-    let panels = document.querySelector('[aria-hidden="false"]');
-    panels.setAttribute('aria-hidden', true);
-
-    let panelId = target.getAttribute('aria-controls'),
-        panel = document.getElementById(panelId);
-    panel.setAttribute('aria-hidden', false);
+function switchTab(event) {
+    const tabs = [...event.currentTarget.children];
+    const index = tabs.indexOf(event.target);
+    if (index < 0) return;
+    let active = index;
+    if (event.type === 'keydown') {
+        const keys = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: tabs.length - 1 };
+        if (!Object.hasOwn(keys, event.key)) return;
+        event.preventDefault();
+        active = (keys[event.key] + tabs.length) % tabs.length;
+    }
+    tabs.forEach((tab, i) => {
+        tab.setAttribute('aria-selected', i === active);
+        tab.tabIndex = i === active ? 0 : -1;
+        document.getElementById(tab.getAttribute('aria-controls')).setAttribute('aria-hidden', i !== active);
+    });
+    tabs[active].focus();
 }
 
 async function saveTrash(prefix) {
@@ -76,19 +78,19 @@ async function saveCompact(prefix) {
 }
 
 async function loadPref(prefElement) {
-    let type = prefElement.dataset.type || prefElement.getAttribute('type') || prefElement.tagName;
-    let name = prefElement.dataset.preference;
+    const type = prefElement.dataset.type || prefElement.getAttribute('type') || prefElement.tagName;
+    const name = prefElement.dataset.preference;
     
     if (["multi_junk_trash_tree","timer_junk_trash_tree"].includes(name)) {
-        let prefix = name.split("_")[0];
-        let trash_folders = await getPreference(`${prefix}_trash_accounts`);
+        const prefix = name.split("_")[0];
+        const trash_folders = await getPreference(`${prefix}_trash_accounts`);
         
         $$(`[data-${prefix}-trash-id]`).forEach(element => {
             if (trash_folders.find(f => f.id == element.getAttribute(`data-${prefix}-trash-id`))) {
                 element.checked = true;
             }
         })
-        let junk_folders = await getPreference(`${prefix}_junk_accounts`);
+        const junk_folders = await getPreference(`${prefix}_junk_accounts`);
         $$(`[data-${prefix}-junk-id]`).forEach(element => {
             if (junk_folders.find(f => f.id == element.getAttribute(`data-${prefix}-junk-id`))) {
                 element.checked = true;
@@ -97,16 +99,16 @@ async function loadPref(prefElement) {
         return;
     }
 
-    let value = await getPreference(name);
+    const value = await getPreference(name);
 
     if (["multi_compact_folders", "timer_compact_folders"].includes(name)) {
-        let prefix = name.split("_")[0];
+        const prefix = name.split("_")[0];
 
-        for (let folder of value) {
+        for (const folder of value) {
             try {
-                let account = await browser.accounts.get(folder.accountId);
+                const account = await browser.accounts.get(folder.accountId);
 
-                let path = (await browser.folders.getParentFolders(folder.id))
+                const path = (await browser.folders.getParentFolders(folder.id))
                     .filter(f => !f.isRoot).map(f => f.name);
 
                 path.push(account.name);
@@ -115,7 +117,7 @@ async function loadPref(prefElement) {
                     path.push(folder.name);
                 }
 
-                let info = {
+                const info = {
                     folderId: folder.id,
                     level: path.length - 1,
                     path: path.join(" / "),
@@ -123,10 +125,10 @@ async function loadPref(prefElement) {
 
                 addOption(prefix, info);
                 updateCompactButtons(prefix);
-            } catch (e) {
-                let entry = folder.accountId;
-                let functionality = name === "multi_compact_folders" ? "MultiXpunge" : "Timer";
-                console.warn(`XPUNGE: An error occurred while loading account/folder to compact (${entry}) for ${functionality} preferences: ${e.message}`);
+            } catch {
+                if (await getPreference('verbose_logging')) {
+                    console.warn('Xpunge ESR: cannot display a saved compaction target');
+                }
             }
         }
 
@@ -146,9 +148,9 @@ async function loadPref(prefElement) {
     }
 }
 
-async function savePref(prefElement) {
-    let type = prefElement.dataset.type || prefElement.getAttribute('type') || prefElement.tagName;
-    let name = prefElement.dataset.preference;
+function savePref(prefElement) {
+    const type = prefElement.dataset.type || prefElement.getAttribute('type') || prefElement.tagName;
+    const name = prefElement.dataset.preference;
     switch (type.toLowerCase()) {
         case 'checkbox':
             setPreference(name, !!prefElement.checked);
@@ -161,31 +163,99 @@ async function savePref(prefElement) {
 }
 
 async function init() {
-    registerMailFolderPicker();
-
-    // Replace locale strings.
     i18n.updateDocument();
-    
-    const accounts = await browser.accounts.list(false);
-    const elementEventMap = {
-        tabList: { type: 'click', callback: tabListClickHandler },
+    registerMailFolderPicker();
+    const render = run => {
+        if (!run) return;
+        $('#saveReport').disabled = false;
+        $('#saveReport').onclick = () => download(run, 'xpunge-esr-report.json');
+        const log = $('#lastRun');
+        const date = document.createElement('time');
+        date.textContent = new Date(run.at).toLocaleString();
+        log.replaceChildren(date);
+        if (!run.results.length) log.append(browser.i18n.getMessage('esr_noRun'));
+        for (const item of run.results) {
+            const row = document.createElement('div');
+            row.className = 'result';
+            row.dataset.status = item.status;
+            const operation = item.operation === 'compact' ? 'compactOp' : item.operation;
+            const status = browser.i18n.getMessage(`esr_${item.status}`) || item.status;
+            const code = item.code ? ` (0x${item.code.toString(16)})` : '';
+            const reason = item.reason ? ` — ${browser.i18n.getMessage(`esr_${item.reason}`) || item.reason}` : '';
+            for (const text of [item.accountId ?? '—', browser.i18n.getMessage(`esr_${operation}`) || item.operation, status + code + reason]) {
+                const cell = document.createElement('span');
+                cell.textContent = text;
+                row.append(cell);
+            }
+            log.append(row);
+        }
+    };
+    render((await browser.storage.local.get('lastRun')).lastRun);
+    const onStorageChange = (changes, area) => {
+        if (area !== 'local') return;
+        if (changes.importRevision?.newValue !== changes.importRevision?.oldValue) {
+            document.body.inert = true;
+            location.reload();
+            return;
+        }
+        render(changes.lastRun?.newValue);
+        for (const name of ['timer_interval_enabled', 'timer_absolute_enabled', 'show_badge', 'verbose_logging', 'recursive_trash']) {
+            const change = changes[`preferences_${name}`];
+            if (change) $(`[data-preference="${name}"]`).checked = change.newValue === true;
+        }
+    };
+    browser.storage.onChanged.addListener(onStorageChange);
+    globalThis.addEventListener('pagehide', () => browser.storage.onChanged.removeListener(onStorageChange));
+    globalThis.addEventListener('pageshow', event => {
+        if (event.persisted) browser.storage.onChanged.addListener(onStorageChange);
+    });
+    function download(data, filename) {
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)],
+            { type: 'application/json' }));
+        link.download = filename;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     }
+    $('#export').onclick = async () => download(await exportSettings(), 'xpunge-esr.json');
+    $('#chooseImport').onclick = () => {
+        $('#importError').textContent = '';
+        $('#import').value = '';
+        $('#import').click();
+    };
+    $('#import').onchange = async event => {
+        const file = event.target.files[0];
+        if (!file || !confirm(browser.i18n.getMessage('esr_confirm'))) return;
+        try {
+            if (file.size > 1048576) throw new Error('Too large');
+            // The import revision refreshes every open options page, including this one.
+            await importSettings(JSON.parse(await file.text()));
+        } catch {
+            $('#importError').textContent = browser.i18n.getMessage('esr_invalid');
+        }
+    };
 
-    for (let [elementId, eventData] of Object.entries(elementEventMap)) {
-        document.getElementById(elementId).addEventListener(eventData.type, eventData.callback);
-    }
+    const tabList = document.getElementById('tabList');
+    tabList.addEventListener('click', switchTab);
+    tabList.addEventListener('keydown', switchTab);
+    const accounts = await browser.accounts.list(false);
 
     // Init multi-xpunge-tab and timer-expunge-tab.
-    for (let prefix of ["multi", "timer"]) {
+    for (const prefix of ["multi", "timer"]) {
         // Init elements for junk and trash.
-        for (let account of accounts) {
-            $(`#xpunge_${prefix}_tree`).insertAdjacentHTML(
-                "beforeend", `
-                <tr>
-                    <td>${account.name}</td>
-                    <td class="tree_checkbox"><input type="checkbox" data-${prefix}-trash-id="${account.rootFolder.id}"/></td>
-                    <td class="tree_checkbox"><input type="checkbox" data-${prefix}-junk-id="${account.rootFolder.id}"/></td>
-                </tr>`);
+        for (const account of accounts) {
+            const row = $(`#xpunge_${prefix}_tree tbody`).insertRow();
+            row.insertCell().textContent = account.name;
+            for (const kind of ['trash', 'junk']) {
+                const cell = row.insertCell();
+                cell.className = 'tree_checkbox';
+                const box = document.createElement('input');
+                box.type = 'checkbox';
+                box.setAttribute(`data-${prefix}-${kind}-id`, account.rootFolder.id);
+                const title = browser.i18n.getMessage(`xpunge.options.${prefix}.emptied.col.${kind}`);
+                box.setAttribute('aria-label', `${account.name}: ${title}`);
+                cell.appendChild(box);
+            }
         }
 
         // Init buttons and events for junk and trash.
@@ -214,13 +284,14 @@ async function init() {
 
         // Init buttons and events for compact.
         $(`#xpunge_${prefix}_compact_add`).addEventListener("click", () => {
-            let info = $(`#xpunge_${prefix}_mail_folder_picker`).selectedFolderInfo;
+            const info = $(`#xpunge_${prefix}_mail_folder_picker`).selectedFolderInfo;
+            if (!info?.folderId) return;
             addOption(prefix, info);
             updateCompactButtons(prefix);
             saveCompact(prefix);
         });
         $(`#xpunge_${prefix}_compact_add_all`).addEventListener("click", () => {
-            for (let account of accounts) {
+            for (const account of accounts) {
                 const info = {
                     level: 0,
                     folderId: account.rootFolder.id,
@@ -232,7 +303,7 @@ async function init() {
             saveCompact(prefix);
         });
         $(`#xpunge_${prefix}_compact_remove`).addEventListener("click", () => {
-            $(`#xpunge_${prefix}_compact_accounts option:checked`).remove();
+            $$(`#xpunge_${prefix}_compact_accounts option:checked`).forEach(option => option.remove());
             updateCompactButtons(prefix);
             saveCompact(prefix);
         });
@@ -253,11 +324,11 @@ async function init() {
     }
 
     // Load preferences and attach onchange listeners for auto save.
-    let prefElements = $$('*[data-preference]');
-    for (let prefElement of prefElements) {
+    const prefElements = $$('*[data-preference]');
+    for (const prefElement of prefElements) {
         await loadPref(prefElement);
     }
 
 }
 
-window.addEventListener('load', init);
+globalThis.addEventListener('load', init);

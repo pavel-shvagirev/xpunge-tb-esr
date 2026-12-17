@@ -1,0 +1,32 @@
+# Contributing
+
+Use focused topic branches. Write English docs and comments. Include regression
+coverage and explain any change to deletion scope, permissions or scheduling.
+
+## Local checks
+
+Use Make, Git, Python 3.11+, Node 24+, Deno 2, Ruff, ShellCheck,
+markdownlint-cli2 and Gitleaks 8. No runtime dependencies or install scripts.
+`make test` runs synthetic tests. `make check` adds lint and package checks.
+`make security` scans the worktree with redaction. `make verify` builds and
+checks the artifact with shasum. No target starts Thunderbird.
+
+## Owner-controlled hooks
+
+Review `.githooks/` first. Only the owner may authorize activation using
+`git config --local core.hooksPath .githooks`. Check existing hooks first:
+setting this replaces the active hook directory. Nothing installs automatically.
+
+- Pre-commit rejects unstaged tracked edits, unsafe staged paths, oversized
+  files, secrets, whitespace errors and failed checks. Review untracked files
+  separately. CI builds from a clean checkout.
+- Commit-msg requires Conventional Commits, e.g. `fix(imap): defer busy folders`.
+  Use an imperative subject, no final period, a blank line before the body and
+  at most 80 columns per line. Use `!` for breaking changes.
+- Pre-push denies by default. Only the owner may set `XPUNGE_OWNER_PUSH=yes`
+  for a single push. Deletions and non-fast-forwards are rejected. These are
+  guardrails, not an authorization boundary. Agents never push.
+
+Only the owner authorizes commits and Git configuration changes, separately.
+No agent may change anything on GitHub without explicit prior permission.
+See [agent rules](AGENTS.md) and [release policy](docs/RELEASE.md).
