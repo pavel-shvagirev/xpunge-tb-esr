@@ -1,0 +1,12 @@
+{
+  "name": "xpunge-ci-checks",
+  "private": true,
+  "overrides": {
+    "katex": "0.19.1"
+  },
+  "dependencies": {
+    "@deno/linux-x64-glibc": "2.9.9",
+    "markdownlint-cli2": "0.24.2",
+    "node-linux-x64": "24.14.0"
+  }
+}
