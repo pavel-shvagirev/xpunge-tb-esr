@@ -8,7 +8,7 @@ updates:
       actions:
         patterns: ['*']
   - package-ecosystem: npm
-    directory: /.github/checks
+    directory: /tools/checks
     schedule:
       interval: monthly
     groups:

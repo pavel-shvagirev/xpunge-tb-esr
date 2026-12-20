@@ -7,6 +7,14 @@ fi
 while read -r local_ref local_sha remote_ref remote_sha; do
     if [ -z "$local_ref" ] || [ -z "$remote_ref" ] || [ -z "$local_sha" ]; then exit 1; fi
     case "$local_sha" in *[!0]*) ;; *) exit 1 ;; esac
+    case "$remote_ref" in
+        refs/tags/v*)
+            if [ "$(git cat-file -t "$local_sha")" != tag ] || ! git verify-tag "$local_sha"; then
+                printf 'Expected a signed annotated tag for %s.\n' "$remote_ref" >&2
+                exit 1
+            fi
+            ;;
+    esac
     case "$remote_sha" in
         *[!0]*) git merge-base --is-ancestor "$remote_sha" "$local_sha" || exit 1 ;;
     esac

@@ -34,8 +34,13 @@ See [agent rules](AGENTS.md). Only the owner publishes releases.
 ## CI dependencies
 
 Only the checks job installs tools from npm and PyPI. Review registry URLs,
-versions and integrity hashes in `.github/checks/` before merging updates.
+versions and integrity hashes in `tools/checks/` before merging updates.
+Keep npm manifests outside `.github/` so Dependabot can propose updates.
 The KaTeX override addresses GHSA-238p-pmpm-9mq7 in the Markdown linter.
 Remove it when the parent dependency supports a fixed version. Update Ruff's
 Linux wheel hash with its version. Packaging runs on a separate clean runner.
-For new tags, sign the tag and match the manifest and changelog versions.
+Sign an annotated tag matching the manifest and changelog. Push it before
+creating a release. In the release form select the existing tag; do not let
+GitHub create a lightweight tag. Compare `git rev-parse refs/tags/vX.Y.Z`
+with the unpeeled tag in `git ls-remote --tags origin refs/tags/vX.Y.Z`.
+Wait for the tag build to pass before publishing.

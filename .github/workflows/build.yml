@@ -32,10 +32,10 @@ jobs:
       - name: Install pinned checks on the disposable runner
         run: |
           mkdir "$RUNNER_TEMP/checks"
-          cp .github/checks/package*.json "$RUNNER_TEMP/checks/"
+          cp tools/checks/package*.json "$RUNNER_TEMP/checks/"
           npm ci --prefix "$RUNNER_TEMP/checks" --ignore-scripts --no-audit --no-fund
           python3 -m venv "$RUNNER_TEMP/py"
-          "$RUNNER_TEMP/py/bin/pip" install --require-hashes --only-binary=:all: --no-deps -r .github/checks/requirements.txt
+          "$RUNNER_TEMP/py/bin/pip" install --require-hashes --only-binary=:all: --no-deps -r tools/checks/requirements.txt
           curl --fail --silent --show-error --location --retry 3 \
             https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
             -o "$RUNNER_TEMP/gitleaks.tar.gz"
@@ -65,14 +65,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
+          fail() { echo "::error::$1" >&2; exit 1; }
           tag="v$(jq -er .version manifest.json)"
-          test "$GITHUB_REF" = "refs/tags/$tag"
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          [[ $GITHUB_REF == "refs/tags/$tag" ]] || fail "Expected $tag from manifest.json"
+          [[ $(git rev-parse HEAD) == "$GITHUB_SHA" ]] || fail 'Checkout does not match the event commit'
           api="repos/$GITHUB_REPOSITORY/git"
-          sha=$(gh api "$api/ref/tags/$tag" --jq 'select(.object.type == "tag") | .object.sha')
-          test -n "$sha"
-          gh api "$api/tags/$sha" | jq -e --arg tag "$tag" --arg commit "$GITHUB_SHA" '
-            .verification.verified and .tag == $tag and .object.type == "commit" and .object.sha == $commit'
+          ref=$(gh api "$api/ref/tags/$tag")
+          jq -e '.object.type == "tag"' <<< "$ref" >/dev/null ||
+            fail "Remote $tag must be a signed annotated tag. A signed commit alone is not sufficient."
+          sha=$(jq -er .object.sha <<< "$ref")
+          object=$(gh api "$api/tags/$sha")
+          jq -e --arg tag "$tag" --arg commit "$GITHUB_SHA" '
+            .tag == $tag and .object.type == "commit" and .object.sha == $commit' <<< "$object" >/dev/null ||
+            fail "Tag name or target does not match $tag at $GITHUB_SHA"
+          jq -e '.verification.verified == true' <<< "$object" >/dev/null ||
+            fail "GitHub could not verify $tag: $(jq -r '.verification.reason // "unknown"' <<< "$object")"
       - name: Build twice without installing dependencies
         run: |
           python3 -B tools/build.py --build
