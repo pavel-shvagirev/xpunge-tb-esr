@@ -100,7 +100,7 @@
         "message": "Compacter les dossiers"
     },
     "xpunge.options.single.checkbox.junk": {
-        "message": "Vider le(s) dossier(s) Indésirables"
+        "message": "Vider le dossier Indésirables"
     },
     "xpunge.options.single.checkbox.trash": {
         "message": "Vider la corbeille"

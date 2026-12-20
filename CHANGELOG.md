@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Move CI tool manifests to `tools/checks/` for Dependabot. Check signed
+  release tags in the pre-push hook and explain tag validation failures in CI.
+
 ## 0.2.0
 
 - Show Trash scope in Single and Multi confirmations. Older backups without

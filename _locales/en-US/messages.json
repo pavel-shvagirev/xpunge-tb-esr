@@ -153,7 +153,7 @@
         "message": "Compact Folders"
     },
     "xpunge.options.single.checkbox.junk": {
-        "message": "Empty Junk Folder(s)"
+        "message": "Empty Junk Folder"
     },
     "xpunge.options.single.checkbox.trash": {
         "message": "Empty Trash Folder"

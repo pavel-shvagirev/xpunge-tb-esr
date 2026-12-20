@@ -153,7 +153,7 @@
         "message": "Сжать папки"
     },
     "xpunge.options.single.checkbox.junk": {
-        "message": "Очистить папку(и) «Спам»"
+        "message": "Очистить папку «Спам»"
     },
     "xpunge.options.single.checkbox.trash": {
         "message": "Очистить папку «Удалённые»"

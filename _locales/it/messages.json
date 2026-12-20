@@ -100,7 +100,7 @@
       "message": "Compatta Cartelle"
     },
     "xpunge.options.single.checkbox.junk": {
-      "message": "Svuota Cartella/e Spam"
+      "message": "Svuota cartella Spam"
     },
     "xpunge.options.single.checkbox.trash": {
       "message": "Svuota Cartella Cestino"

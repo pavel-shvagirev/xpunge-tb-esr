@@ -1,14 +1,14 @@
 /*
- * This file is provided by the addon-developer-support repository at
- * https://github.com/thunderbird/addon-developer-support
+ * Adapted from Thunderbird’s addon-developer-support repository, now at
+ * https://github.com/thunderbird/webext-support
  *
  * For usage descriptions, please check:
- * https://github.com/thunderbird/addon-developer-support/tree/master/scripts/i18n
+ * https://github.com/thunderbird/webext-support/tree/master/modules/i18n
  *
  * Version 1.1
  *
  * Derived from:
- * http://github.com/piroor/webextensions-lib-l10n
+ * https://github.com/piroor/webextensions-lib-l10n
  *
  * Original license:
  * The MIT License, Copyright (c) 2016-2019 YUKI "Piro" Hiroshi

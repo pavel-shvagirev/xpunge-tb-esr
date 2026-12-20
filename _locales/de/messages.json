@@ -100,10 +100,10 @@
         "message": "Ordner komprimieren"
     },
     "xpunge.options.single.checkbox.junk": {
-        "message": "Leere Junk Ordner"
+        "message": "Junk-Ordner leeren"
     },
     "xpunge.options.single.checkbox.trash": {
-        "message": "Leere Papierkörbe"
+        "message": "Papierkorb leeren"
     },
     "xpunge.options.tab.multi": {
         "message": "MultiXpunge"

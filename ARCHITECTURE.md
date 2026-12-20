@@ -24,12 +24,16 @@ folders. See [Bug 1977840, comments 12–13](https://bugzilla.mozilla.org/show_b
 4. `api/Xpunge/implementation.js` is the only privileged entry point. It
    rejects ambiguous targets instead of expanding a unified folder across
    accounts. Junk deletion uses a snapshot, not recursive folder removal.
-   Non-IMAP Trash uses the native no-listener path; success there means the
-   call returned, not independent verification of disk contents.
+   Recursive non-IMAP Trash uses the native no-listener path; success means
+   the call returned, not independent verification of disk contents. Direct
+   Trash and Junk deletion use `deleteMessages` with a listener unless the
+   message snapshot is empty.
 5. Options pages apply list edits to the latest saved IDs under a Web Lock
-   per list. Storage events refresh open pages. A rejected write restores
-   the saved selection and displays a warning. Import validates all settings
-   before folder lookup and checks each unique ID once before a single write.
+   per list. A failed save shows a warning and attempts to reload the saved
+   value. Import does not take these locks. It validates recognized fields,
+   resolves each distinct ID once and requires roots for account lists. One
+   storage write sets both revisions and the settings. Open pages reload on
+   import. Native checks still decide whether a target can be used.
 6. The options page shows the latest run, not a permanent activity log. No
    message bodies or subjects are stored in results.
 
@@ -53,8 +57,14 @@ Single-folder IMAP compaction may expunge even on 162. It is never scheduled.
 Implicit EXPUNGE has no separate dialog. Never retry a blocked native call
 that may expunge. Busy targets require a fresh manual request. See [Recovery](#recovery).
 
-Daily and interval schedules track their own deadlines. One alarm consumes
-both when they coincide. The runner compares timer settings after folder
+## Scheduling
+
+`background.js` resets `startup` and `lastIntervalRun` on each load, but
+retains `lastDailySlot`. A one-minute alarm checks both schedules. A busy
+runner drops that tick. When both are due, one run consumes both deadlines.
+The extension saves due times before reporting missing IDs or dispatching
+work, not after successful completion. A failed run can consume a slot.
+The runner compares timer settings after folder
 lookup and before each operation. Changes cancel remaining work, not calls
 already sent to Thunderbird. This is not an atomic server-side transaction.
 
@@ -72,8 +82,8 @@ folders. Delegate recursion to one native `emptyTrash` call. IMAP can discover
 additional server folders beyond the local tree. Timers do not wait for Trash
 and skip it when children are visible.
 
-Console records identify the account, path, request and elapsed time. A child
-inspection is not a deletion receipt. `dispatch` precedes the native call;
+When enabled, logs identify the account, path, request and elapsed time.
+A child inspection is not a deletion receipt. `dispatch` precedes the call;
 `callback` records its status and `returned` indicates a non-listener return.
 The final `result` accounts for synchronous exceptions after early callbacks.
 

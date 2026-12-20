@@ -4,8 +4,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        For unintended deletion, disable the extension and follow SECURITY.md
-        privately. Do not post real mail, account names, folder IDs, backups
+        For unintended deletion, disable the extension and use the
+        [private reporting form](https://github.com/pavel-shvagirev/xpunge-tb-esr/security/advisories/new).
+        Do not post real mail, account names, folder IDs, backups
         or unredacted logs.
   - type: input
     id: environment
