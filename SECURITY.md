@@ -1,6 +1,6 @@
 # Security policy
 
-This test build uses a privileged Thunderbird Experiment. Review the source
+Xpunge ESR uses a privileged Thunderbird Experiment. Review the source
 before installing. Never use a production profile to reproduce an issue.
 
 For suspected unintended deletion, disable the extension and preserve backups.

@@ -1,4 +1,8 @@
 {
+    "esr_deleteTree": {"message": "Trash: permanently delete all messages and subfolders."},
+    "esr_deleteDirect": {"message": "Trash: delete only messages directly in Trash. Keep subfolders and their contents."},
+    "esr_exportPrivacy": {"message": "Reports and backups may contain account or folder IDs. Review files before sharing."},
+    "esr_saveFailed": {"message": "Could not save changes. Check the saved settings before continuing."},
     "esr_warning": {"message": "Cleanup permanently deletes messages. Recursive manual Trash cleanup also deletes subfolders and their contents. Timers run without confirmation."},
     "esr_trashScope": {"message": "Trash cleanup"},
     "esr_recursiveTrash": {"message": "Empty Trash recursively"},

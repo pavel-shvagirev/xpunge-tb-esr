@@ -229,7 +229,7 @@ var Xpunge = class extends ExtensionCommon.ExtensionAPI {
     }
 
     getAPI(context) {
-        const execute = async (operation, target, interactive, verbose = true, recursive = true) => {
+        const execute = async (operation, target, interactive, verbose = false, recursive = true) => {
             const started = Date.now();
             const info = { request: ++this.sequence, accountId: target.accountId, operation, interactive, folder: target.path };
             if (operation === 'trash') info.recursive = recursive;

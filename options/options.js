@@ -51,90 +51,76 @@ function switchTab(event) {
     tabs[active].focus();
 }
 
-async function saveTrash(prefix) {
-    const trash = [];
-    $$(`[data-${prefix}-trash-id]`).forEach(element => {
-        if (element.checked) {
-            trash.push(element.getAttribute(`data-${prefix}-trash-id`));
-        }
-    })
-    await setPreference(`${prefix}_trash_accounts`, trash);
+function showSaveError() {
+    $('#saveError').textContent = browser.i18n.getMessage('esr_saveFailed');
 }
-async function saveJunk(prefix) {
-    const junk = [];
-    $$(`[data-${prefix}-junk-id]`).forEach(element => {
-        if (element.checked) {
-            junk.push(element.getAttribute(`data-${prefix}-junk-id`));
-        }
-    })
-    await setPreference(`${prefix}_junk_accounts`, junk);
+
+// Apply only the requested edit, never a snapshot from another options page.
+async function editTargets(name, ids, add) {
+    const key = `preferences_${name}`;
+    try {
+        await navigator.locks.request(key, async () => {
+            const current = new Set((await browser.storage.local.get(key))[key] ?? []);
+            if (!ids) current.clear();
+            else for (const id of ids) {
+                if (add) current.add(id);
+                else current.delete(id);
+            }
+            await setPreference(name, [...current]);
+        });
+    } catch {
+        showSaveError();
+        await refreshTargets(name);
+    }
 }
-async function saveCompact(prefix) {
-    const compact = [];
-    $$(`#xpunge_${prefix}_compact_accounts option`).forEach(element => {
-        compact.push(element.getAttribute(`value`));
-    });
-    await setPreference(`${prefix}_compact_folders`, compact);
+
+const refreshes = new Map();
+async function refreshTargets(name, ids) {
+    const [prefix, kind] = name.split('_');
+    const revision = Symbol();
+    refreshes.set(name, revision);
+    const current = () => refreshes.get(name) === revision;
+    if (kind !== 'compact') {
+        const selected = new Set(ids ?? (await getPreference(name)).map(folder => folder.id));
+        if (!current()) return;
+        const attr = `data-${prefix}-${kind}-id`;
+        for (const box of $$(`[${attr}]`)) box.checked = selected.has(box.getAttribute(attr));
+        return;
+    }
+
+    const folders = await getPreference(name);
+    const entries = [];
+    for (const folder of folders) {
+        if (!current()) return;
+        try {
+            const account = await browser.accounts.get(folder.accountId, false);
+            const path = (await browser.folders.getParentFolders(folder.id))
+                .filter(f => !f.isRoot).map(f => f.name).reverse();
+            path.unshift(account.name);
+            if (!folder.isRoot) path.push(folder.name);
+            entries.push({ folderId: folder.id, level: path.length - 1, path: path.join(' / ') });
+        } catch {
+            if (await getPreference('verbose_logging')) {
+                console.warn('Xpunge ESR: cannot display a saved compaction target');
+            }
+        }
+    }
+    if (!current()) return;
+    $(`#xpunge_${prefix}_compact_accounts`).replaceChildren();
+    for (const info of entries) addOption(prefix, info);
+    updateCompactButtons(prefix);
 }
 
 async function loadPref(prefElement) {
     const type = prefElement.dataset.type || prefElement.getAttribute('type') || prefElement.tagName;
     const name = prefElement.dataset.preference;
-    
-    if (["multi_junk_trash_tree","timer_junk_trash_tree"].includes(name)) {
-        const prefix = name.split("_")[0];
-        const trash_folders = await getPreference(`${prefix}_trash_accounts`);
-        
-        $$(`[data-${prefix}-trash-id]`).forEach(element => {
-            if (trash_folders.find(f => f.id == element.getAttribute(`data-${prefix}-trash-id`))) {
-                element.checked = true;
-            }
-        })
-        const junk_folders = await getPreference(`${prefix}_junk_accounts`);
-        $$(`[data-${prefix}-junk-id]`).forEach(element => {
-            if (junk_folders.find(f => f.id == element.getAttribute(`data-${prefix}-junk-id`))) {
-                element.checked = true;
-            }
-        })
-        return;
+    if (name.endsWith('_junk_trash_tree')) {
+        const prefix = name.split('_')[0];
+        await refreshTargets(`${prefix}_trash_accounts`);
+        return refreshTargets(`${prefix}_junk_accounts`);
     }
-
+    if (name.endsWith('_compact_folders')) return refreshTargets(name);
     const value = await getPreference(name);
-
-    if (["multi_compact_folders", "timer_compact_folders"].includes(name)) {
-        const prefix = name.split("_")[0];
-
-        for (const folder of value) {
-            try {
-                const account = await browser.accounts.get(folder.accountId);
-
-                const path = (await browser.folders.getParentFolders(folder.id))
-                    .filter(f => !f.isRoot).map(f => f.name);
-
-                path.push(account.name);
-                path.reverse();
-                if (!folder.isRoot) {
-                    path.push(folder.name);
-                }
-
-                const info = {
-                    folderId: folder.id,
-                    level: path.length - 1,
-                    path: path.join(" / "),
-                };
-
-                addOption(prefix, info);
-                updateCompactButtons(prefix);
-            } catch {
-                if (await getPreference('verbose_logging')) {
-                    console.warn('Xpunge ESR: cannot display a saved compaction target');
-                }
-            }
-        }
-
-        return;
-    }
-
     switch (type.toLowerCase()) {
         case 'checkbox':
             prefElement.checked = value;
@@ -148,17 +134,15 @@ async function loadPref(prefElement) {
     }
 }
 
-function savePref(prefElement) {
-    const type = prefElement.dataset.type || prefElement.getAttribute('type') || prefElement.tagName;
+async function savePref(prefElement) {
+    const type = prefElement.dataset.type || prefElement.getAttribute('type');
     const name = prefElement.dataset.preference;
-    switch (type.toLowerCase()) {
-        case 'checkbox':
-            setPreference(name, !!prefElement.checked);
-            break;
-        case 'time':
-        case 'text':
-            setPreference(name, prefElement.value);
-            break;
+    const field = type === 'checkbox' ? 'checked' : 'value';
+    try {
+        await setPreference(name, prefElement[field]);
+    } catch {
+        showSaveError();
+        prefElement[field] = await getPreference(name);
     }
 }
 
@@ -199,9 +183,16 @@ async function init() {
             return;
         }
         render(changes.lastRun?.newValue);
-        for (const name of ['timer_interval_enabled', 'timer_absolute_enabled', 'show_badge', 'verbose_logging', 'recursive_trash']) {
-            const change = changes[`preferences_${name}`];
-            if (change) $(`[data-preference="${name}"]`).checked = change.newValue === true;
+        for (const [key, { oldValue, newValue }] of Object.entries(changes)) {
+            if (!key.startsWith('preferences_') || oldValue === newValue) continue;
+            const name = key.slice('preferences_'.length);
+            if (/^(multi|timer)_((trash|junk)_accounts|compact_folders)$/.test(name)) {
+                refreshTargets(name, newValue).catch(showSaveError);
+            } else if (typeof newValue === 'boolean' || typeof newValue === 'string') {
+                if (!/^[a-z_]+$/.test(name)) continue;
+                const input = $(`[data-preference="${name}"]`);
+                if (input) input[typeof newValue === 'boolean' ? 'checked' : 'value'] = newValue;
+            }
         }
     };
     browser.storage.onChanged.addListener(onStorageChange);
@@ -258,62 +249,28 @@ async function init() {
             }
         }
 
-        // Init buttons and events for junk and trash.
-        $(`#xpunge_${prefix}_trash_add_all`).addEventListener("click", () => {
-            $$(`[data-${prefix}-trash-id]`).forEach(element => element.checked = true)
-            saveTrash(prefix);
-        })
-        $(`#xpunge_${prefix}_trash_remove_all`).addEventListener("click", () => {
-            $$(`[data-${prefix}-trash-id]`).forEach(element => element.checked = false)
-            saveTrash(prefix);
-        })
-        $(`#xpunge_${prefix}_junk_add_all`).addEventListener("click", () => {
-            $$(`[data-${prefix}-junk-id]`).forEach(element => element.checked = true)
-            saveJunk(prefix);
-        })
-        $(`#xpunge_${prefix}_junk_remove_all`).addEventListener("click", () => {
-            $$(`[data-${prefix}-junk-id]`).forEach(element => element.checked = false)
-            saveJunk(prefix);
-        })
-        $$(`[data-${prefix}-junk-id]`).forEach(element => {
-            element.addEventListener("click", () => saveJunk(prefix))
-        })
-        $$(`[data-${prefix}-trash-id]`).forEach(element => {
-            element.addEventListener("click", () => saveTrash(prefix))
-        })
-
-        // Init buttons and events for compact.
-        $(`#xpunge_${prefix}_compact_add`).addEventListener("click", () => {
-            const info = $(`#xpunge_${prefix}_mail_folder_picker`).selectedFolderInfo;
-            if (!info?.folderId) return;
-            addOption(prefix, info);
-            updateCompactButtons(prefix);
-            saveCompact(prefix);
-        });
-        $(`#xpunge_${prefix}_compact_add_all`).addEventListener("click", () => {
-            for (const account of accounts) {
-                const info = {
-                    level: 0,
-                    folderId: account.rootFolder.id,
-                    path: account.name,
-                }
-                addOption(prefix, info);
+        const roots = accounts.map(account => account.rootFolder.id);
+        for (const kind of ['trash', 'junk']) {
+            const name = `${prefix}_${kind}_accounts`;
+            const attr = `data-${prefix}-${kind}-id`;
+            for (const box of $$(`[${attr}]`)) {
+                box.addEventListener('change', () => editTargets(name, [box.getAttribute(attr)], box.checked));
             }
-            updateCompactButtons(prefix);
-            saveCompact(prefix);
+            $(`#xpunge_${prefix}_${kind}_add_all`).addEventListener('click', () => editTargets(name, roots, true));
+            $(`#xpunge_${prefix}_${kind}_remove_all`).addEventListener('click', () => editTargets(name, null, false));
+        }
+
+        const compact = `${prefix}_compact_folders`;
+        $(`#xpunge_${prefix}_compact_add`).addEventListener('click', () => {
+            const info = $(`#xpunge_${prefix}_mail_folder_picker`).selectedFolderInfo;
+            if (info?.folderId) return editTargets(compact, [info.folderId], true);
         });
-        $(`#xpunge_${prefix}_compact_remove`).addEventListener("click", () => {
-            $$(`#xpunge_${prefix}_compact_accounts option:checked`).forEach(option => option.remove());
-            updateCompactButtons(prefix);
-            saveCompact(prefix);
+        $(`#xpunge_${prefix}_compact_add_all`).addEventListener('click', () => editTargets(compact, roots, true));
+        $(`#xpunge_${prefix}_compact_remove`).addEventListener('click', () => {
+            const selected = $$(`#xpunge_${prefix}_compact_accounts option:checked`);
+            return editTargets(compact, Array.from(selected, option => option.value), false);
         });
-        $(`#xpunge_${prefix}_compact_remove_all`).addEventListener("click", () => {
-            $$(`#xpunge_${prefix}_compact_accounts option`).forEach(
-                element => element.remove()
-            );
-            updateCompactButtons(prefix);
-            saveCompact(prefix);
-        });
+        $(`#xpunge_${prefix}_compact_remove_all`).addEventListener('click', () => editTargets(compact, null, false));
 
         $(`#xpunge_${prefix}_mail_folder_picker`).addEventListener("change", () => {
             $(`#xpunge_${prefix}_compact_add`).disabled = false;

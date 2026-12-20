@@ -28,7 +28,7 @@ async function page() {
         return nodes.get(key);
     }
     const saved = [];
-    const scope = { registerMailFolderPicker() {}, i18n: { updateDocument() {} },
+    const scope = { navigator: { locks: { request: (_key, fn) => fn() } }, registerMailFolderPicker() {}, i18n: { updateDocument() {} },
         document: { querySelector: get, getElementById: get, querySelectorAll: key => get(key).items ?? [] },
         browser: { accounts: { list: () => [] }, storage: { local: { get: () => ({}) },
             onChanged: { addListener(fn) { scope.change = fn; },
@@ -39,6 +39,51 @@ async function page() {
     await scope.load();
     return { get, saved, change: scope.change, scope };
 }
+
+test('all packaged locales describe scope, exports and failed saves', () => {
+    for (const locale of ['da', 'de', 'el', 'en-US', 'fr-FR', 'it', 'ja', 'ru']) {
+        const messages = JSON.parse(readFileSync(`_locales/${locale}/messages.json`, 'utf8'));
+        for (const key of ['esr_deleteTree', 'esr_deleteDirect', 'esr_exportPrivacy', 'esr_saveFailed']) {
+            assert.ok(messages[key]?.message, `${locale}: ${key}`);
+        }
+    }
+    assert.equal(html.match(/aria-describedby="exportPrivacy"/g)?.length, 2);
+});
+
+test('another page removing an account clears the selection before the next save', async () => {
+    const { get, change, scope, saved } = await page();
+    const boxes = ['a', 'b'].map(id => ({ checked: id === 'a', getAttribute: () => id }));
+    get('[data-timer-trash-id]').items = boxes;
+    change({ preferences_timer_trash_accounts: { oldValue: ['a'], newValue: [] } }, 'local');
+    assert.equal(boxes[0].checked, false);
+    boxes[1].checked = true;
+    await scope.editTargets('timer_trash_accounts', ['b'], true);
+    assert.deepEqual(saved, [['timer_trash_accounts', 'b']]);
+});
+
+test('a stale options page never writes its old list over another edit', async () => {
+    const first = await page();
+    const second = await page();
+    const values = { preferences_timer_trash_accounts: ['a'] };
+    for (const { scope } of [first, second]) {
+        scope.browser.storage.local.get = () => values;
+        scope.setPreference = (key, ids) => { values[`preferences_${key}`] = [...ids]; };
+    }
+    await first.scope.editTargets('timer_trash_accounts', ['a'], false);
+    await second.scope.editTargets('timer_trash_accounts', ['b'], true);
+    assert.deepEqual(values.preferences_timer_trash_accounts, ['b']);
+});
+
+test('failed timer disable restores saved state and warns the user', async () => {
+    const { get, scope } = await page();
+    scope.setPreference = () => Promise.reject(new Error('storage'));
+    scope.getPreference = () => true;
+    scope.browser.i18n = { getMessage: key => key };
+    const input = { dataset: { preference: 'timer_interval_enabled', type: 'checkbox' }, checked: false };
+    await scope.savePref(input);
+    assert.equal(input.checked, true);
+    assert.equal(get('#saveError').textContent, 'esr_saveFailed');
+});
 
 test('download the displayed results without settings', async () => {
     const { scope, get, change } = await page();
@@ -104,6 +149,25 @@ test('native picker retains the full path and ID for duplicate names', async () 
     assert.equal(picker.selectedFolderInfo.path, 'B / X');
 });
 
+test('a rejected menu change restores the actual timer switch', async () => {
+    const entries = new Map();
+    const menus = { create: item => entries.set(item.id, item), onShown: { addListener() {} },
+        update: (id, fields) => Object.assign(entries.get(id), fields) };
+    const scope = { browser: { menus, i18n: { getMessage: key => key }, storage: { onChanged: { addListener() {} } } },
+        getPreference: () => true, setPreference: () => { throw new Error('storage'); } };
+    const menuSource = readFileSync('modules/menus.mjs', 'utf8')
+        .replace(/import [^;]+;/g, '').replace('export async', 'async');
+    vm.runInNewContext(menuSource, scope);
+    await scope.createMenuEntries();
+    for (const item of entries.values()) {
+        if (item.type !== 'checkbox') continue;
+        item.checked = true;
+        await item.onclick({ checked: true, menuItemId: item.id });
+        assert.equal(item.checked, false);
+        assert.match(item.title, /esr_saveFailed/);
+    }
+});
+
 test('open options follow timer changes from the menu', async () => {
     const { get, change } = await page();
     for (const key of ['timer_absolute_enabled', 'timer_interval_enabled']) {
@@ -126,21 +190,23 @@ test('import invalidates another open settings page', async () => {
 
 for (const prefix of ['multi', 'timer']) {
     test(`${prefix}: remove and save all selected entries once`, async () => {
-        const { get, saved } = await page();
+        const { get, saved, scope } = await page();
         const list = `#xpunge_${prefix}_compact_accounts`;
         const tag = html.split(`<select id="${list.slice(1)}"`)[1].split('>')[0];
         assert.ok(tag.includes('multiple='));
         const options = get(`${list} option`);
-        options.items = ['a', 'b', 'c'].map(id => ({ getAttribute: () => id,
+        options.items = ['a', 'b', 'c'].map(id => ({ value: id, getAttribute: () => id,
             remove() { options.items = options.items.filter(item => item !== this); } }));
         const selected = get(`${list} option:checked`);
         selected.items = options.items.slice(0, 2);
         selected.remove = () => selected.items[0].remove();
-        get(`#xpunge_${prefix}_compact_remove`).click();
+        const name = `preferences_${prefix}_compact_folders`;
+        scope.browser.storage.local.get = () => ({ [name]: ['a', 'b', 'c'] });
+        await get(`#xpunge_${prefix}_compact_remove`).click();
         assert.deepEqual(saved, [[`${prefix}_compact_folders`, 'c']]);
         const next = await page();
         const restored = next.get(list);
-        restored.options = [];
+        restored.replaceChildren = () => { restored.options = []; };
         restored.appendChild = item => restored.options.push(item);
         next.scope.document.createElement = () => ({});
         next.scope.browser.accounts.get = () => ({ name: 'Test' });

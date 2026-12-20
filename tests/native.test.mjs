@@ -209,7 +209,7 @@ for (const type of ['imap', 'none', 'pop3']) {
         trash.URI = 'imap://private@example.invalid/Trash';
         assert.equal((await api.emptyTrash(target, false)).status, 'skipped');
         assert.deepEqual(calls, []);
-        assert.equal((await api.emptyTrash(target, true)).status, 'success');
+        assert.equal((await api.emptyTrash(target, true, true)).status, 'success');
         assert.deepEqual(calls, ['empty']);
         const text = logs.join('\n');
         assert.match(text, /Trash\/Old\/Nested/);
@@ -256,6 +256,12 @@ test('non-recursive Trash never falls back to emptyTrash, even without visible c
     };
     assert.equal((await api.emptyTrash(target, true, true, false)).status, 'deferred');
     assert.deepEqual(calls, ['delete']);
+});
+
+test('native diagnostics require an explicit opt-in', async () => {
+    const { api, logs } = nested('imap');
+    await api.emptyTrash(target, true);
+    assert.deepEqual(logs, []);
 });
 
 test('quiet native requests do not log paths or callbacks', async () => {

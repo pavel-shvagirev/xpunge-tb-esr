@@ -49,26 +49,75 @@ test('Trash scope defaults on and follows settings for Single and Multi', async 
     state.preferences_recursive_trash = true;
     await xpungeMultiple();
     assert.deepEqual(scopes, [false, false, true]);
-    delete backup.settings.recursive_trash;
-    await importSettings(backup);
-    assert.equal(state.preferences_recursive_trash, true);
+    for (const prior of [true, false]) {
+        state.preferences_recursive_trash = prior;
+        delete backup.settings.recursive_trash;
+        await importSettings(backup);
+        assert.equal(state.preferences_recursive_trash, false);
+        backup.settings.recursive_trash = prior;
+        await importSettings(backup);
+        assert.equal(state.preferences_recursive_trash, prior);
+    }
 });
 
-test('diagnostics default on, round-trip and accept old backups', async () => {
+test('backups: validate before lookup and resolve each ID once', async () => {
     const state = fixture();
     const backup = await exportSettings();
-    for (const name of ['show_badge', 'verbose_logging']) {
-        assert.equal(backup.settings[name], true);
-        backup.settings[name] = false;
+    const settings = backup.settings;
+    settings.multi_junk_accounts = ['a://', 'a://'];
+    settings.timer_trash_accounts = ['a://'];
+    const get = browser.folders.get;
+    let calls = 0;
+    browser.folders.get = () => { calls++; return get(); };
+    for (const invalid of [{ timer_absolute: '24:00' }, { timer_absolute: '00:60' },
+        { timer_interval_loop: '100000' }, { timer_interval_startup: '-1' },
+        { recursive_trash: 'false' }, { timer_compact_folders: Array(1001).fill('a://') },
+        { timer_compact_folders: [''] }, { timer_compact_folders: [1] }]) {
+        await assert.rejects(importSettings({ ...backup, settings: { ...settings, ...invalid } }));
     }
+    assert.equal(calls, 0);
+    assert.deepEqual(state, {});
+    settings.timer_absolute = '23:59';
+    settings.timer_interval_loop = '99999';
     await importSettings(backup);
+    assert.equal(calls, 1);
+    assert.deepEqual(state.preferences_multi_junk_accounts, ['a://']);
+});
+
+test('logging requires opt-in, including after legacy import', async () => {
+    const state = fixture();
+    const backup = await exportSettings();
+    assert.equal(backup.settings.verbose_logging, false);
+    backup.settings.verbose_logging = true;
+    backup.settings.show_badge = false;
+    await importSettings(backup);
+    assert.equal((await exportSettings()).settings.verbose_logging, true);
     assert.equal(state.preferences_show_badge, false);
-    assert.equal((await exportSettings()).settings.verbose_logging, false);
     delete backup.settings.show_badge;
     delete backup.settings.verbose_logging;
     await importSettings(backup);
     assert.equal(state.preferences_show_badge, true);
-    assert.equal(state.preferences_verbose_logging, true);
+    assert.equal(state.preferences_verbose_logging, false);
+});
+
+test('Single and Multi show the effective Trash scope only when selected', async () => {
+    const state = fixture();
+    browser.accounts = { get: () => ({ name: 'A' }) };
+    browser.i18n = { getMessage: key => key };
+    const prompts = [];
+    browser.Xpunge.confirm = (_title, body) => { prompts.push(body); return false; };
+    for (const scope of [true, false, null]) {
+        state.preferences_empty_trash = scope !== null;
+        state.preferences_multi_trash_accounts = scope === null ? [] : ['a://'];
+        state.preferences_recursive_trash = scope;
+        await xpungeAccount(browser.folders.get());
+        await xpungeMultiple();
+    }
+    assert.equal(prompts.length, 6);
+    for (const message of prompts.slice(0, 2)) assert.match(message, /esr_deleteTree/);
+    for (const message of prompts.slice(2, 4)) assert.match(message, /esr_deleteDirect/);
+    for (const message of prompts.slice(4)) assert.doesNotMatch(message, /esr_delete/);
+    assert.equal(state.lastRun, undefined);
 });
 
 test('quiet runs still report errors and the badge follows its own preference', async t => {
@@ -76,7 +125,7 @@ test('quiet runs still report errors and the badge follows its own preference', 
     const info = t.mock.method(console, 'info', () => {});
     const warn = t.mock.method(console, 'warn', () => {});
     Object.assign(state, { preferences_multi_junk_accounts: ['a://'], preferences_confirm_multi_action: false,
-        preferences_show_badge: false, preferences_verbose_logging: false });
+        preferences_show_badge: false });
     let logging;
     browser.Xpunge.emptyJunk = (_target, _interactive, verbose) => {
         logging = verbose;
@@ -146,6 +195,53 @@ function scheduled() {
     browser.storage.local.get = () => structuredClone(state);
     return state;
 }
+
+test('timer honors the same Trash scope as manual cleanup', async () => {
+    for (const recursive of [true, false]) {
+        const state = scheduled();
+        state.preferences_timer_junk_accounts = [];
+        state.preferences_recursive_trash = recursive;
+        const calls = [];
+        browser.Xpunge.emptyTrash = (_folder, manual, verbose, scope) => {
+            calls.push([manual, verbose, scope]);
+            return { status: 'success' };
+        };
+        await handleXpungeTimer();
+        assert.deepEqual(calls, [[false, false, recursive]]);
+    }
+});
+
+test('Multi resolves each account once per confirmation', async () => {
+    const state = fixture();
+    state.preferences_multi_junk_accounts = state.preferences_multi_trash_accounts = ['a://'];
+    let lookups = 0;
+    browser.accounts = { get: () => ({ name: `Account ${++lookups}` }) };
+    browser.i18n = { getMessage: (_key, args) => args?.join("|") ?? "" };
+    const prompts = [];
+    browser.Xpunge.confirm = (_title, lines) => { prompts.push(lines); return false; };
+    await xpungeMultiple();
+    await xpungeMultiple();
+    assert.equal(lookups, 2);
+    assert.deepEqual(prompts.map(body => body.split('|').slice(0, 2)), [1, 2].map(n =>
+        Array(2).fill(`\n - Account ${n}`)));
+});
+
+test('timer reads only selected keys and rechecks the revision', async () => {
+    const state = scheduled();
+    const reads = [];
+    browser.storage.local.get = keys => {
+        reads.push(keys);
+        return Object.fromEntries((keys ?? Object.keys(state)).map(key => [key, state[key]]));
+    };
+    browser.Xpunge.emptyJunk = () => {
+        state.timerRevision = 'changed';
+        return { status: 'success' };
+    };
+    await handleXpungeTimer();
+    assert.equal(state.lastRun.results.at(-1).status, 'cancelled');
+    assert.deepEqual(reads.pop(), ['preferences_show_badge', 'lastRun']);
+    assert.ok(reads.every(keys => Array.isArray(keys) && !keys.includes('lastRun')));
+});
 
 test('missing Junk never expands an unattended plan', async () => {
     const state = scheduled();

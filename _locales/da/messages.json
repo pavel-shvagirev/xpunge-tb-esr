@@ -1,4 +1,8 @@
 {
+    "esr_deleteTree": {"message": "Papirkurv: Slet alle beskeder og undermapper permanent."},
+    "esr_deleteDirect": {"message": "Papirkurv: Slet kun beskeder direkte i papirkurven. Behold undermapper og deres indhold."},
+    "esr_exportPrivacy": {"message": "Rapporter og sikkerhedskopier kan indeholde konto- eller mappe-id’er. Tjek filerne, før du deler dem."},
+    "esr_saveFailed": {"message": "Ændringerne kunne ikke gemmes. Kontrollér de gemte indstillinger."},
     "extensions.{786abda0-fd14-d247-bf69-38b2fc18491b}.description": {
         "message": "Tømmer Papirkurvene og Spam-mapperne og optimerer mapperne i en eller flere mailkonti."
     },

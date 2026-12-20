@@ -46,29 +46,30 @@ export async function createMenuEntries() {
     title: browser.i18n.getMessage("xpunge.menu.multi.call.label"),
     onclick: () => xpungeMultiple(),
   });
-  browser.menus.create({
-    id: "xpunge.menu.timer.auto.check",
-    parentId: "xpunge.menu.timer.name",
-    contexts: ["tools_menu"],
-    type: "checkbox",
-    checked: !(await getPreference("timer_interval_enabled")),
-    title: browser.i18n.getMessage("xpunge.menu.timer.relative.disable.label"),
-    onclick: (info) => {
-      setPreference("timer_interval_enabled", !info.checked);
-    }
-  });
-  browser.menus.create({
-    id: "xpunge.menu.timer.auto.absolute.check",
-    parentId: "xpunge.menu.timer.name",
-    contexts: ["tools_menu"],
-    type: "checkbox",
-    checked: !(await getPreference("timer_absolute_enabled")),
-    title: browser.i18n.getMessage("xpunge.menu.timer.absolute.disable.label"),
-    onclick: (info) => {
-      setPreference("timer_absolute_enabled", !info.checked);
-    }
-  });
-
+  for (const [name, id, label] of [
+    ['timer_interval_enabled', 'xpunge.menu.timer.auto.check', 'xpunge.menu.timer.relative.disable.label'],
+    ['timer_absolute_enabled', 'xpunge.menu.timer.auto.absolute.check', 'xpunge.menu.timer.absolute.disable.label'],
+  ]) {
+    const title = browser.i18n.getMessage(label);
+    browser.menus.create({
+      id, title, parentId: 'xpunge.menu.timer.name', contexts: ['tools_menu'],
+      type: 'checkbox', checked: !(await getPreference(name)),
+      onclick: async info => {
+        try {
+          await setPreference(name, !info.checked);
+        } catch {
+          await browser.menus.update(id, {
+            checked: !(await getPreference(name)),
+            title: `${title} — ${browser.i18n.getMessage('esr_saveFailed')}`,
+          });
+        }
+      },
+    });
+    browser.storage.onChanged.addListener((changes, area) => {
+      const change = changes[`preferences_${name}`];
+      if (area === 'local' && change) browser.menus.update(id, { title, checked: !change.newValue });
+    });
+  }
 
   // Folder pane context menu.
   browser.menus.create({
@@ -103,28 +104,4 @@ export async function createMenuEntries() {
   })
 
 
-  // Register a storage change listener, to be able to update the checked status
-  // of the timer menu entries.
-  browser.storage.onChanged.addListener((changes, area) => {
-    if (area != "local") {
-      return;
-    }
-
-    for (const [name, change] of Object.entries(changes)) {
-      switch (name) {
-        case "preferences_timer_interval_enabled":
-          browser.menus.update(
-            "xpunge.menu.timer.auto.check", {
-            checked: !change.newValue
-          });
-          break;
-        case "preferences_timer_absolute_enabled":
-          browser.menus.update(
-            "xpunge.menu.timer.auto.absolute.check", {
-            checked: !change.newValue
-          });
-          break;
-      }
-    }
-  });
 }

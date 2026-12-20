@@ -12,6 +12,7 @@
 
 <body>
   <aside class="warning">__MSG_esr_warning__</aside>
+  <div id="saveError" role="alert"></div>
   <main>
     <div role="tablist" id="tabList" aria-label="Xpunge ESR">
       <button id="singleTab" role="tab" aria-controls="singlePanel" aria-selected="true" tabindex="0">__MSG_xpunge.options.tab.single__</button>
@@ -162,10 +163,11 @@
   </main>
   <details>
     <summary>__MSG_esr_report__</summary>
+    <p id="exportPrivacy">__MSG_esr_exportPrivacy__</p>
     <div id="lastRun" role="status" tabindex="0">__MSG_esr_noRun__</div>
     <div class="actions">
-      <button type="button" id="saveReport" disabled>__MSG_esr_saveReport__</button>
-      <button type="button" id="export">__MSG_esr_export__</button>
+      <button type="button" id="saveReport" aria-describedby="exportPrivacy" disabled>__MSG_esr_saveReport__</button>
+      <button type="button" id="export" aria-describedby="exportPrivacy">__MSG_esr_export__</button>
       <button type="button" id="chooseImport">__MSG_esr_import__</button>
       <input id="import" type="file" accept="application/json" hidden>
     </div>

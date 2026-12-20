@@ -100,6 +100,10 @@ def check():
         "Invalid version",
     )
     if os.getenv("GITHUB_REF_TYPE") == "tag":
+        headings = Path("CHANGELOG.md").read_text(encoding="utf-8").splitlines()
+        require(
+            headings.count(f"## {version}") == 1, "Missing or duplicate release notes"
+        )
         require(
             os.getenv("GITHUB_REF_NAME") == f"v{version}", "Tag must match manifest"
         )

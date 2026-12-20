@@ -1,4 +1,8 @@
 {
+    "esr_deleteTree": {"message": "Corbeille : supprimer définitivement tous les messages et sous-dossiers."},
+    "esr_deleteDirect": {"message": "Corbeille : supprimer uniquement les messages directement dans la corbeille. Les sous-dossiers et leur contenu seront conservés."},
+    "esr_exportPrivacy": {"message": "Les rapports et sauvegardes peuvent contenir des identifiants de comptes ou de dossiers. Vérifiez les fichiers avant de les partager."},
+    "esr_saveFailed": {"message": "Impossible d’enregistrer les modifications. Vérifiez les paramètres enregistrés."},
     "extensions.{786abda0-fd14-d247-bf69-38b2fc18491b}.description": {
         "message": "Permet de compacter tous les dossiers et de vider Corbeille et Indésirables de tous vos comptes."
     },

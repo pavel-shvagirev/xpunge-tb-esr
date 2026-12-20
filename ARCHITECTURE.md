@@ -14,7 +14,7 @@ folders. See [Bug 1977840, comments 12–13](https://bugzilla.mozilla.org/show_b
 2. `modules/preferences.mjs` takes a storage snapshot, deduplicates IDs and
    resolves only the active plan. Missing targets stop it. Backup import checks
    references and resets unattended execution. The new ID isolates settings;
-   legacy preference migration is excluded from the XPI.
+   the extension does not read or modify legacy preferences.
 3. The runner executes Junk, Trash, then compaction. An incomplete operation
    skips subsequent work for that account. A timeout stops the run. On manual
    runs only, a resolved account without a Junk folder gets `notApplicable`:
@@ -26,7 +26,11 @@ folders. See [Bug 1977840, comments 12–13](https://bugzilla.mozilla.org/show_b
    accounts. Junk deletion uses a snapshot, not recursive folder removal.
    Non-IMAP Trash uses the native no-listener path; success there means the
    call returned, not independent verification of disk contents.
-5. The options page shows the latest run, not a permanent activity log. No
+5. Options pages apply list edits to the latest saved IDs under a Web Lock
+   per list. Storage events refresh open pages. A rejected write restores
+   the saved selection and displays a warning. Import validates all settings
+   before folder lookup and checks each unique ID once before a single write.
+6. The options page shows the latest run, not a permanent activity log. No
    message bodies or subjects are stored in results.
 
 ## Compaction is not always local
@@ -47,8 +51,7 @@ manual runs from timers. Only the configurable initial prompt remains.
 
 Single-folder IMAP compaction may expunge even on 162. It is never scheduled.
 Implicit EXPUNGE has no separate dialog. Never retry a blocked native call
-that may expunge. Busy targets require a fresh manual request. See the original
-[pre-install review](AUDIT-0.1.0.md).
+that may expunge. Busy targets require a fresh manual request. See [Recovery](#recovery).
 
 Daily and interval schedules track their own deadlines. One alarm consumes
 both when they coincide. The runner compares timer settings after folder

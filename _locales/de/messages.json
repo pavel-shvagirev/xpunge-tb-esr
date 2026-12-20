@@ -1,4 +1,8 @@
 {
+    "esr_deleteTree": {"message": "Papierkorb: Alle Nachrichten und Unterordner endgültig löschen."},
+    "esr_deleteDirect": {"message": "Papierkorb: Nur Nachrichten direkt im Papierkorb löschen. Unterordner und deren Inhalte bleiben erhalten."},
+    "esr_exportPrivacy": {"message": "Berichte und Sicherungen können Konto- oder Ordner-IDs enthalten. Prüfen Sie die Dateien vor der Weitergabe."},
+    "esr_saveFailed": {"message": "Änderungen konnten nicht gespeichert werden. Prüfen Sie die gespeicherten Einstellungen."},
     "extensions.{786abda0-fd14-d247-bf69-38b2fc18491b}.description": {
         "message": "Leert Papierkörbe, Junk Ordner und komprimiert Ordner auch in mehreren Konten von Thunderbird."
     },

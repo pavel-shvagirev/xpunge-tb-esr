@@ -16,7 +16,8 @@ lint:
 	ruff check --isolated --no-cache tools tests
 	ruff format --isolated --no-cache --check tools tests
 	shellcheck .githooks/*
-	markdownlint-cli2 '*.md' 'docs/**/*.md'
+	markdownlint-cli2 '*.md' '.github/**/*.md'
+	python3 -B tools/docs.py
 
 test:
 	node --test --test-timeout=5000 tests/*.test.mjs

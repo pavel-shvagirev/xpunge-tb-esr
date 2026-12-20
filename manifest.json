@@ -9,7 +9,7 @@
   "name": "Xpunge ESR",
   "default_locale": "en-US",
   "description": "Empties the Trash and Junk folders, and compacts folders in multiple Thunderbird accounts.",
-  "version": "0.1.9",
+  "version": "0.2.0",
   "author": "Pavel Shvagirev; based on Xpunge by Theodore Tegos and John Bieling",
   "homepage_url": "https://github.com/pavel-shvagirev/xpunge-tb-esr",
   "icons": {

@@ -1,8 +1,8 @@
-import { getPreference, loadPlan, scheduleSettings, timerSnapshot } from './preferences.mjs';
+import { getPreference, loadPlan, readTimerSettings, scheduleSettings, timerSnapshot } from './preferences.mjs';
 
 let running = false;
 // Runs are serialized. Keep one logging policy through all callbacks of a run.
-let verbose = true;
+let verbose = false;
 
 async function exclusive(prefix, task) {
     if (running) {
@@ -10,9 +10,10 @@ async function exclusive(prefix, task) {
         return 'busy';
     }
     running = true;
+    verbose = false;
     try {
-        const stored = await browser.storage.local.get(null);
-        verbose = await getPreference('verbose_logging', stored);
+        const stored = prefix === 'timer' ? await readTimerSettings(true) : await browser.storage.local.get(null);
+        verbose = await getPreference('verbose_logging', stored) === true;
         if (prefix === 'timer') return await task(stored);
         const plan = await loadPlan(prefix, stored);
         if (plan.missing.length) return await report(plan.missing);
@@ -58,7 +59,7 @@ async function run(junk, trash, compact, interactive, recursive, snapshot) {
                 if (verbose) console.info(`Xpunge ESR: covered by compactAll ${JSON.stringify({ accountId, path: folder.path })}`);
                 continue;
             }
-            if (!interactive && timerSnapshot(await browser.storage.local.get(null)) !== snapshot) {
+            if (!interactive && timerSnapshot(await readTimerSettings()) !== snapshot) {
                 results.push({ operation, accountId, status: 'cancelled' });
                 return report(results);
             }
@@ -83,9 +84,14 @@ export function xpungeAccount(folder) {
     return exclusive('single', preferences => single(preferences, folder));
 }
 
+function trashScope(selected, recursive) {
+    if (!selected) return '';
+    return `\n\n${browser.i18n.getMessage(recursive ? 'esr_deleteTree' : 'esr_deleteDirect')}`;
+}
+
 async function single(preferences, folder) {
     if (preferences.confirm_single_action) {
-        const account = await browser.accounts.get(folder.accountId);
+        const account = await browser.accounts.get(folder.accountId, false);
         if (!account) throw new Error('Cannot confirm target');
         const dialogTitle = browser.i18n.getMessage("xpunge_single_str_confirm_dialog_title");
         const dialogMsg = browser.i18n.getMessage(
@@ -97,7 +103,8 @@ async function single(preferences, folder) {
                 getYesOrNo(preferences.compact_folders),
             ]
         );
-        if (!await browser.Xpunge.confirm(dialogTitle, dialogMsg)) {
+        const scope = trashScope(preferences.empty_trash, preferences.recursive_trash);
+        if (!await browser.Xpunge.confirm(dialogTitle, dialogMsg + scope)) {
             if (verbose) console.info('Xpunge ESR: single cancelled before execution');
             return;
         }
@@ -114,16 +121,18 @@ async function multiple(preferences) {
     const { multi_junk_accounts: junk_folders, multi_trash_accounts: trash_folders,
         multi_compact_folders: compact_folders } = preferences;
     if (preferences.confirm_multi_action) {
+        const accounts = new Map();
         const dialogTitle = browser.i18n.getMessage("xpunge_multi_str_confirm_dialog_title");
         const dialogMsg = browser.i18n.getMessage(
             "xpunge_multi_str_confirm_msg_body",
             [
-                await prettyPrintFolderList(trash_folders),
-                await prettyPrintFolderList(junk_folders),
-                await prettyPrintFolderList(compact_folders, true),
+                await prettyPrintFolderList(accounts, trash_folders),
+                await prettyPrintFolderList(accounts, junk_folders),
+                await prettyPrintFolderList(accounts, compact_folders, true),
             ]
         );
-        if (!await browser.Xpunge.confirm(dialogTitle, dialogMsg)) {
+        const scope = trashScope(trash_folders.length, preferences.recursive_trash);
+        if (!await browser.Xpunge.confirm(dialogTitle, dialogMsg + scope)) {
             if (verbose) console.info('Xpunge ESR: multi cancelled before execution');
             return;
         }
@@ -163,7 +172,7 @@ export function handleXpungeTimer() {
         if (!Object.keys(updates).length) return;
         const snapshot = timerSnapshot(stored);
         const prefs = await loadPlan('timer', stored);
-        if (timerSnapshot(await browser.storage.local.get(null)) !== snapshot) {
+        if (timerSnapshot(await readTimerSettings()) !== snapshot) {
             return report([{ operation: 'timer', status: 'cancelled' }]);
         }
         await browser.storage.local.set(updates);
@@ -177,14 +186,17 @@ function getYesOrNo(value) {
     return browser.i18n.getMessage(value ? "xpunge_str_yes" : "xpunge_str_no");
 }
 
-async function prettyPrintFolderList(folders, isForCompacting = false) {
+async function prettyPrintFolderList(accounts, folders, isForCompacting = false) {
     if (folders.length == 0) {
         return ""
     }
     const list = [];
     for (const folder of folders) {
         try {
-            const account = await browser.accounts.get(folder.accountId);
+            if (!accounts.has(folder.accountId)) {
+                accounts.set(folder.accountId, await browser.accounts.get(folder.accountId, false));
+            }
+            const account = accounts.get(folder.accountId);
             if (folder.isRoot) {
                 if (isForCompacting) {
                     list.push(` - ${account.name} ${browser.i18n.getMessage("xpunge_multi_str_compact_whole")}`)

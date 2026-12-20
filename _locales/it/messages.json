@@ -1,4 +1,8 @@
 {
+    "esr_deleteTree": {"message": "Cestino: elimina definitivamente tutti i messaggi e le sottocartelle."},
+    "esr_deleteDirect": {"message": "Cestino: elimina solo i messaggi direttamente nel cestino. Conserva le sottocartelle e il loro contenuto."},
+    "esr_exportPrivacy": {"message": "I rapporti e i backup possono contenere identificativi di account o cartelle. Controlla i file prima di condividerli."},
+    "esr_saveFailed": {"message": "Impossibile salvare le modifiche. Controlla le impostazioni salvate."},
     "extensions.{786abda0-fd14-d247-bf69-38b2fc18491b}.description": {
       "message": "Svuota le cartelle Cestino e Spam e compatta le cartelle in più account Thunderbird."
     },

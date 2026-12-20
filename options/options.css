@@ -102,7 +102,7 @@ summary:hover, details[open] summary { color: var(--accent); }
 .result + .result { border-block-start: 1px solid var(--line); }
 .result :last-child { text-align: end; color: var(--soft); }
 .result[data-status=success] :last-child { color: light-dark(#146539, #80dba3); }
-.result:is([data-status=failed], [data-status=timeout]) :last-child, #importError { color: light-dark(#aa2030, #ff9999); }
+.result:is([data-status=failed], [data-status=timeout]) :last-child, #importError, #saveError { color: light-dark(#aa2030, #ff9999); }
 .result[data-status=deferred] :last-child { color: var(--amber); }
 @media (max-width: 620px) {
     .bulk { grid-template-columns: 1fr 1fr; }

@@ -9,28 +9,33 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: build-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
 jobs:
-  verify:
+  checks:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Check release tag against the checked-out manifest
-        if: github.event_name == 'release'
+          fetch-depth: 0
+      - name: Check whitespace in proposed changes
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'branch')
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          test "$GITHUB_REF" = "refs/tags/$TAG"
-          test "$TAG" = "v$(jq -er .version manifest.json)"
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - name: Install checks in the disposable runner
+          if [[ $BASE != 0000000000000000000000000000000000000000 ]]; then
+            git diff --check "$BASE" HEAD
+          fi
+      - name: Install pinned checks on the disposable runner
         run: |
-          npm install --prefix "$RUNNER_TEMP/checks" --ignore-scripts --no-audit --no-fund \
-            node-linux-x64@24.14.0 @deno/linux-x64-glibc@2.9.9 markdownlint-cli2@0.24.2
+          mkdir "$RUNNER_TEMP/checks"
+          cp .github/checks/package*.json "$RUNNER_TEMP/checks/"
+          npm ci --prefix "$RUNNER_TEMP/checks" --ignore-scripts --no-audit --no-fund
           python3 -m venv "$RUNNER_TEMP/py"
-          "$RUNNER_TEMP/py/bin/pip" install ruff==0.17.7
+          "$RUNNER_TEMP/py/bin/pip" install --require-hashes --only-binary=:all: --no-deps -r .github/checks/requirements.txt
           curl --fail --silent --show-error --location --retry 3 \
             https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
             -o "$RUNNER_TEMP/gitleaks.tar.gz"
@@ -42,14 +47,42 @@ jobs:
             echo "$RUNNER_TEMP/checks/node_modules/@deno/linux-x64-glibc"
             echo "$RUNNER_TEMP/checks/node_modules/node-linux-x64/bin"
           } >> "$GITHUB_PATH"
-      - name: Check and build twice
+      - run: make check
+      - run: make security
+
+  verify:
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Verify the signed tag and release commit
+        if: github.ref_type == 'tag' || github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          make verify
-          make security
+          tag="v$(jq -er .version manifest.json)"
+          test "$GITHUB_REF" = "refs/tags/$tag"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          api="repos/$GITHUB_REPOSITORY/git"
+          sha=$(gh api "$api/ref/tags/$tag" --jq 'select(.object.type == "tag") | .object.sha')
+          test -n "$sha"
+          gh api "$api/tags/$sha" | jq -e --arg tag "$tag" --arg commit "$GITHUB_SHA" '
+            .verification.verified and .tag == $tag and .object.type == "commit" and .object.sha == $commit'
+      - name: Build twice without installing dependencies
+        run: |
+          python3 -B tools/build.py --build
+          (cd dist && sha256sum --check *.sha256)
           cp dist/*.sha256 "$RUNNER_TEMP/first.sha256"
           python3 -B tools/build.py --build
+          (cd dist && sha256sum --check "$RUNNER_TEMP/first.sha256")
           cmp "$RUNNER_TEMP/first.sha256" dist/*.sha256
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        id: upload
         if: github.event_name != 'pull_request'
         with:
           name: xpunge-esr-${{ github.sha }}
@@ -68,9 +101,13 @@ jobs:
       contents: write
     concurrency: release-${{ github.event.release.id }}
     steps:
+      - run: test -n "$ARTIFACT_ID"
+        env:
+          ARTIFACT_ID: ${{ needs.verify.outputs.artifact }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: xpunge-esr-${{ github.sha }}
+          artifact-ids: ${{ needs.verify.outputs.artifact }}
+          merge-multiple: true
           path: dist
       - name: Attach verified files to the existing release only
         working-directory: dist
